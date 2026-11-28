@@ -95,9 +95,6 @@ def main():
 
     # print(f"identity hash: {identity.hash.hex()}")
 
-    while True:
-        time.sleep(1)
-
 
 # print(list(threading.enumerate())) # for debugging
 
