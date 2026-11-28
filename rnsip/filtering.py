@@ -20,7 +20,8 @@ def filter_ip_based_on_settings(connection_type, settings):
         # we don't accept ranges or anything
         return None, None
 
-    last_hit_filter = None
+    last_hit_filter = None;
+    last_hit_filter_number = None;
     filters = settings.options 
     print("in filtering")
 
@@ -29,7 +30,8 @@ def filter_ip_based_on_settings(connection_type, settings):
         if filter.is_hit(ip_addr, hostname, connection_type.port, connection_type.type):
             print(f"HIT {i}:{filter}") 
             last_hit_filter = filter
-    
+            last_hit_filter_number = i    
+
     print(f"filter {last_hit_filter}")
     if last_hit_filter == None:
         return None, None
@@ -37,7 +39,11 @@ def filter_ip_based_on_settings(connection_type, settings):
     if last_hit_filter.inverse == True:
         return None, None
 
-    return ip_addr or hostname, last_hit_filter.connection_speed; # nothing is acceptable, return nil.
+
+    choke = settings._filter_chokes[last_hit_filter_number]
+    print(choke)
+
+    return ip_addr or hostname, choke, last_hit_filter_number; # nothing is acceptable, return nil.
 
 def convert_to_ip_string(host, port):
     print(host,port)

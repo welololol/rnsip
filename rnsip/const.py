@@ -1,5 +1,8 @@
 ## SOCKS 
 
+APP_NAME = "rnsip"
+SOCKS_ASPECT = "socks"
+
 # We also use CMD_CONNECT and CMD_UDP_ASSOCIATE to denote if a connection is tcp or udp.
 CMD_CONNECT = 0x01
 CMD_BIND = 0x02
@@ -22,6 +25,8 @@ AUTH_PASS = 0x01
 ACCEPT_AND_ANNC = 0x02
 NEW_CONNECTION = 0x03
 END_CONNECTION = 0x04
+
+INVALID = 0x80
 
 
 

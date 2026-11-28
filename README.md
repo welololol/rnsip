@@ -4,8 +4,6 @@
 > [!NOTE]
 > While I want to make a stable protocol at some point, this will be unstable for the time being as I make a usable program
 
-> [!NOTE]
-> This readme is sorta a mess for now of my own thought process, don't trust anything you read here
 
 reticulum-ip allows for proxying of ip traffic through the reticulum network. The wire format and repo intentionally is as minimial as possible to avoid reinventing the wheel.
 
@@ -17,10 +15,59 @@ Two parts to this one:
 
 2, Yes, plenty of existing programs do this exact same thing (including one I've made myself), but one, most of those are currently unmaintained or use vibe coded rust backends (which will probably become incompatiable with the python impl at some point) which don't exactly use the reticulum channel/buffer api so their tcp streams corrupt really often on any interface with packet loss.
 
+## Installation
+
+Right now you just have to do `python3 rnsip/main.py`, there's no proper install thing yet.
+
 ## Usage
+
+
+### Client Side
+
+basic usage looks like this
+```bash
+rnsip client <destination hash> socks 1080
+```
+
+you may also be required to insert a password (TODO doesn't actually do anything right now)
+```bash
+rnsip client <destination hash> --password "secret" socks 1080
+```
 
 The lowest I've been able to load websites is about 10kb/s (and that's after waiting a while), with lowest being about 2kb/s before most services disconnect before more than a few packets go through
 
+### Server side
+
+Basic usage looks like this
+```bash
+rnsip  --identity <identity> --password "secret" server --name "my server" allow all --upspeed 10000 --downspeed 10000
+```
+
+which creates an open socks proxy that allows connecting to any ip or hostname (including private and localhost) with upload and download limits of 10kB/s
+
+
+If you wish to only allow clients to connect to certain hostnames, ips or otherwise
+
+```bash
+rnsip  --identity <identity> server --name "local services" --description "outproxy to some services"
+allow localhost:4242 --upspeed 10000 --downspeed 10000
+allow localhost:443 ## if upspeed and downspeed are not specified, copies from the value above
+allow 192.168.1.254:8080 --upspeed 1000 --downspeed 1000  ## supports ip addresses
+allow 192.168.1.253 --upspeed 1000 --downspeed 1000  ## not specifiying port number allows any port
+allow public:25565 # you can even restrict ports for public (TODO, add the public keyword thing)
+allow google.com:443 # Hostnames do function though in this case you should use https://github.com/fr33n0w/rProxy instead
+```
+
+## TODO
+
+- Allow connecting ipv6 addresses properly (doesn't work rn)
+- Add public class of addresses.
+- UDP (god bless)
+
+
+> [!NOTE]
+> This readme is sorta a mess for now of my own thought process, don't trust anything you read here
+> Specially cause I have beef with the buffer api and might rip that out of the codebase at some point.
 ## Techincal Detail
 
 For simplicity's sake, reticulum-ip attempts to use socksv5 as the backend as much as possible. The port forwarding system works similarly to socksv5
@@ -271,3 +318,18 @@ if you specify that all addresses are udp/tcp accessible with a low speed
 but then also that localhost is accessible with tcp at a high speed, localhost
 should then just not be accessible with udp at all. same with ports, if port 22 is
 avaliable on 127.0.0.5 but not the loopback generallyvb
+
+
+## Buffers suck
+
+so instead of that we are gonna use the channel api, which at least resends so I don't have to remake that functionality, but buffers suck because you have to wait till it reads everythings before you can actually send more data (any high latency link sucks, and something spotty like lora only gets 20-30% of the advertised throughput which sucks and is way slower than it needs to be), and I'm not gonna remake channels because there's not much about resending when a thing hasn't made it that I can really improve a pond.
+
+The raw link api could be used for udp.
+
+So hwo this would work would be every channel packet has a stream id (ie, which tcp stream it is), and a packet id (rolling counter), and the remote reticulum instance listens for packets, and then writes the packets received to a dict to reconstruct the stream. ie you listen for message channel packets, and if you hear packets 2 and 3, you wait until you receive 1 and then you send the data for all packets up to 3 to be processed.
+
+There would also be command packets, such as to destroy a stream, create a stream (with an associated number), and for the initial handshake. All of those should fit in one packet worth of data (like 350 bytes) so we are not overly fused about making buffers for them or anything (exception might be sending the announcement data because I think the channel at a mtu of 500 might be smaller than a pure announcement maybe. but that's not a giant deal we just limit announcement sizes to below that and call it a day, or send multiple packets.).
+
+Only risk that we we reuse a stream id and then an old packet gets resent, but the chances of that happening are really low assuming we can have 32000 stream ids, which should be possible anyways even with some constraints of messages.
+
+that or I could use the buffer api, and do stuff with callbacks, cause it just uses channels under the hood anyways. my issues are throughput and the api itself, throughput wouldn't be solved by using a channel. oh and like you only being able to send a buffer at a time?
