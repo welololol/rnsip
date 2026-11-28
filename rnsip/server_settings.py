@@ -1,4 +1,4 @@
-from rnsip.chokes import FilterChoke
+from chokes import FilterChoke
 from socketserver import TCPServer
 import argparse
 import os

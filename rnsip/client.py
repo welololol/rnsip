@@ -1,4 +1,4 @@
-from rnsip.server_settings import ServerSettings
+from server_settings import ServerSettings
 import RNS
 import time
 import threading
@@ -93,7 +93,9 @@ class MasterBufferClient:
             print("Server has rejected the client.")
             pass
 
-        self.client_link.server_settings = ServerSettings.from_bytes( self.wrapper_buffer.read_exact )
+        self.client_link.server_settings = ServerSettings.from_bytes(
+            self.wrapper_buffer.read_exact
+        )
         self.client_link.server_settings.print("Server")
 
         # by this point, the connection has be initialised.
