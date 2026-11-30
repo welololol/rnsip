@@ -153,9 +153,9 @@ class ServerSettings:
                     raise SystemExit(
                         f"could not read identity file {initial_args.identity}"
                     )
-                self._identity_bytes = identity
+                self._identity = identity
         else:
-            self._identity_bytes = RNS.Identity()
+            self._identity = get_default_identity()
 
         self.options = []
         parser = argparse.ArgumentParser(prog="client")

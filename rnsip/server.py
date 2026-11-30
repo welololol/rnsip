@@ -19,7 +19,7 @@ class Server:  # only one instance of this exists
         # as we already putting everything in a dict anyways, so this is just arbitary.
         self.links = {}
         destination = RNS.Destination(
-            settings._identity_bytes,
+            settings._identity,
             RNS.Destination.IN,
             RNS.Destination.SINGLE,
             APP_NAME,
@@ -28,7 +28,7 @@ class Server:  # only one instance of this exists
         destination.accepts_links(accepts=True)
         self.destination = destination
 
-        threading.Thread(target=self.announcement_loop, args=(), daemon=True).start()
+        threading.Thread(target=self.announcement_loop, args=(), daemon=False).start()
         destination.set_link_established_callback(self.link_connection)
         print(f"Destination: {RNS.prettyhexrep(destination.hash)}")
 

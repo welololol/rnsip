@@ -64,7 +64,6 @@ def main():
 
     namespace, extra_args = parser.parse_known_args()
     subcommand = namespace.subcommand
-    print(namespace, extra_args)
 
     rns = RNS.Reticulum(
         configdir=namespace.configdir, loglevel=int(namespace.debug_level)

@@ -81,3 +81,9 @@ DEFAULT_PACKET_SIZE = 8096 # reasonable compormise between python overhead and n
 DEFAULT_ANNOUNCEMENT_RATE = 90 
 
 DEFAULT_CONNECTION_BUFFER = 15 # the amoutn of connections we are listening to just in case
+
+
+## Settings
+#
+
+CONFIG_DIR = "~/.config/rnsip"
