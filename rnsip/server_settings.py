@@ -155,7 +155,9 @@ class ServerSettings:
                     )
                 self._identity = identity
         else:
-            self._identity = get_default_identity()
+            self._identity = RNS.Identity()
+
+            # self._identity = get_default_identity()
 
         self.options = []
         parser = argparse.ArgumentParser(prog="client")

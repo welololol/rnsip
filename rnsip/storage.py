@@ -81,8 +81,9 @@ class PastAnnouncement:
     @classmethod
     def from_bytes(cls, read_buffer):
         destination_bytes = read_buffer(16)
-        timestamp = struct.unpack("!d", read_buffer(8))
+        timestamp = struct.unpack("!d", read_buffer(8))[0]
         settings = ServerSettings.from_bytes(read_buffer)
+        print(destination_bytes, timestamp, settings)
         return cls(destination_bytes, timestamp, settings)
 
     def to_bytes(self):
@@ -90,13 +91,13 @@ class PastAnnouncement:
         data.extend(self.destination)
         data.extend(struct.pack("!d", self.timestamp))
         data.extend(self.settings.to_bytes())
+        data.extend(bytes([0x00]))
         return data
 
     def print(self):
         ago = time.time() - self.timestamp
         time_string = time_formatting(ago)
         self.settings.print(f"{RNS.prettyhexrep(self.destination)} {time_string} ")
-
 
 class AnnouncementStorage:
     # first byte is just a versioning byte so if we change formatting we can discard the old stuff in the file
@@ -111,6 +112,21 @@ class AnnouncementStorage:
             self.announcements = self.from_bytes(bytearray(data))
 
     def add_to_list(self, past_announcement):
+        print("adding new", past_announcement)
+        for i, existing_announcement in enumerate(self.announcements):
+            if existing_announcement.destination == past_announcement.destination:
+                if existing_announcement.timestamp >= past_announcement.timestamp:
+                    self.announcements.remove(existing_announcement)
+                    break
+                else:
+                    return
+
+        for i, existing_announcement in enumerate(self.announcements):
+            if existing_announcement.timestamp >= past_announcement.timestamp:
+                self.announcements.insert(i, past_announcement)
+                self.save()
+                return
+
         self.announcements.append(past_announcement)
         self.save()
 
@@ -132,22 +148,24 @@ class AnnouncementStorage:
 
     def from_bytes(self, data):
         announcements = []
+
         def read_buffer(n):
             if n > len(data):
                 raise Exception
-            
+
             cut = bytes(data[:n])
             del data[:n]
             return cut
 
         version = read_buffer(1)
-        print(version)
+        # print(version)
         if version != bytes([0x00]):
             return announcements
 
         # could probably silently fail.
         while len(data) != 0:
-            announcements.append(PastAnnouncement.from_bytes(read_buffer))
+            ann = PastAnnouncement.from_bytes(read_buffer)
+            announcements.append(ann)
 
         return announcements
 
