@@ -125,7 +125,7 @@ class PortFilter:
         return self
 
     @classmethod
-    def read(cls, byte_wrapper: ByteWrapper, stated_type):
+    def read(cls, byte_wrapper: DataWrapper, stated_type):
         if stated_type == FILTER_FLAG_PORT_ALL:
             return cls(stated_type, None)
         elif stated_type == FILTER_FLAG_PORT_SINGULAR:
