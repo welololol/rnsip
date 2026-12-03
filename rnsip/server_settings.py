@@ -226,7 +226,7 @@ class ServerSettings:
         return b
 
     @classmethod
-    def read(cls, byte_wrapper: ByteWrapper):
+    def read(cls, byte_wrapper: DataWrapper):
         self = cls()
         # strings are dynamic so we have to do some funky stuff here
         name_size = struct.unpack("!B", byte_wrapper.read_exact(1))[0]
