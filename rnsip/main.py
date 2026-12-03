@@ -1,3 +1,4 @@
+from read_parser import ByteWrapper
 import RNS
 from RNS.vendor import umsgpack
 import os
@@ -15,25 +16,6 @@ from client_settings import *
 
 
 def main():
-    # commmands: (in all these caess, hostname can be an ipv4 or ipv6 address as well and defaults to localhost when not included)
-    #
-    # --configdir --identity --background_discovery
-    #
-    # server
-    #
-    # --name --description --nomadnet --lxmf  --password
-    #
-    # socks: (--allow-private, --allow-localhost, --allow-udp, --allow-tcp, --allow-bind --upspeed, --downspeed --description),
-    # forward ([hostname:]port --upspeed --downspeed --description)
-    #
-    # client 1:destination: --password
-    # socks (--destination [hostname:]port))
-    # connect (--local [hostname:]port --remote [hostname:]port)
-    #
-    # discovery:
-    # continous (--silent)
-    # display (--json)
-    #
     parser = argparse.ArgumentParser(description="A reticulum ip proxy")
     parser.add_argument(
         "--configdir",
@@ -68,21 +50,20 @@ def main():
     rns = RNS.Reticulum(
         configdir=namespace.configdir, loglevel=int(namespace.debug_level)
     )
+    # threading.Thread(target=thread_printer_debug).start()
     if subcommand == "client":
         settings = ClientSettings.parse_args(namespace, extra_args)
         client_connection = client.Client(settings)
-        for option in settings.options:
-            if isinstance(option, ForwardOptionClient):
-                forward_connection = forward.TCPPortForward(option, client_connection)
-            elif isinstance(option, SocksOptionClient):
-                socks.SocksProxyLocal(option, client_connection)
-            else:
-                print("properly implement errors later")
-                raise Exception
+        while True:  # pause forever
+            time.sleep(100)
     elif subcommand == "server":
         settings = ServerSettings.parse_args(namespace, extra_args)
         settings.print("Server")
-        # set = settings.to_bytes()
+        data = settings.to_bytes()
+        # print(data)
+        # set = settings.read(ByteWrapper(data))
+        # print(set)
+        # set.print("other")
 
         # new_settings = settings.from_bytes(read_buffer)
         # new_settings.print("other me")
@@ -95,9 +76,14 @@ def main():
     # print(f"identity hash: {identity.hash.hex()}")
 
 
+def thread_printer_debug():
+    while True:
+        time.sleep(3)
+        for thread in threading.enumerate():
+            print(thread)
+
+
 # print(list(threading.enumerate())) # for debugging
 
 if __name__ == "__main__":
     main()
-
-print("exit")

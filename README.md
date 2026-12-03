@@ -58,10 +58,31 @@ allow public:25565 # you can even restrict ports for public (TODO, add the publi
 allow google.com:443 # Hostnames do function though in this case you should use https://github.com/fr33n0w/rProxy instead
 ```
 
+You may additionally proxy traffic to another socksv5 instance, for instance to act as a tor bridge
+
+```bash
+rnsip  --identity <identity> server --name "tor exit" --description "including additional service"
+allow all --upspeed 10000 --downspeed 10000 --proxy 127.0.0.1:9050
+allow localhost:22 ## if upspeed and downspeed are not specified, copies from the value above
+```
+### Discovery
+
+rnsip automatically discovers socks servers from the network during opertion and saves them to a file, you can get all this data with
+
+```bash
+rnsip discovery print
+```
+
+if you would like to discovery new servers (by listening to announcements), simply use
+
+```bash
+rnsip discovery listen
+```
+
 ## TODO
 
-- Allow connecting ipv6 addresses properly (doesn't work rn)
 - Add public class of addresses.
+- Some safety checks on Announcements to make sure they can't be above 400 bytes (and 65536 total limit)
 - UDP (god bless)
 
 

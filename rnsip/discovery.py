@@ -1,8 +1,10 @@
-from storage import AnnouncementStorage, PastAnnouncement
+from read_parser import ByteWrapper
+from storage import write_file_binary, read_file_binary, time_formatting
 import argparse
 import math
 import time
 import threading
+import struct
 import RNS
 from const import APP_NAME, SOCKS_ASPECT
 from server_settings import ServerSettings
@@ -11,7 +13,6 @@ from server_settings import ServerSettings
 class Discovery:
     def __init__(self, namespace, extra_args):
         # print("discovery enabled")
-
         parser = argparse.ArgumentParser(prog="client")
         subparsers = parser.add_subparsers(help="idk what", dest="option")
 
@@ -19,7 +20,7 @@ class Discovery:
         _printer = subparsers.add_parser("print")
 
         announcement_storage = AnnouncementStorage()
-        # self.add_from_cache(announcement_storage)
+        self.add_from_cache(announcement_storage)
         # announcement_storage.print()
         options = parser.parse_args(extra_args)
         if options.option == "listen":
@@ -43,11 +44,9 @@ class Discovery:
             )
             if identity and socks_destination == destination_hash and entry[3] != None:
                 app_data = bytearray(entry[3])
-                app_data.extend(bytes([0x00]))
                 past_announcement = PastAnnouncement.from_appdata(
                     destination_hash, entry[0], app_data
                 )
-                print("thign", destination_hash, entry[0], entry[3], past_announcement)
                 if past_announcement != None:
                     announcement_storage.add_to_list(past_announcement)
 
@@ -56,42 +55,115 @@ class AnnouncementHandler:
     def __init__(self, storage):
         self.aspect_filter = f"{APP_NAME}.{SOCKS_ASPECT}"
         self.storage = storage
-        # self.aspect_filter = None
-
-    # def print_identifier(self, destination_hash, app_data, timestamp=None):
-    #     # print(app_data)
-    #     if app_data:
-    #         app_data = bytearray(app_data)
-    #         app_data.extend(bytes([0x00]))
-
-    #         if timestamp != None:
-    #             ago = time.time() - timestamp
-    #             time_string = time_formatting(ago)
-    #         else:
-    #             time_string = ""
-    #         try:
-
-    #             def read_buffer(n):
-    #                 if n > len(app_data):
-    #                     raise Exception
-    #                 data = bytes(app_data[:n])
-    #                 del app_data[:n]
-    #                 return data
-
-    #             a = ServerSettings.from_bytes(read_buffer)
-
-    #             a.print(f"{RNS.prettyhexrep(destination_hash)} {time_string} ")
-    #         except Exception:
-    #             print(
-    #                 f"{RNS.prettyhexrep(destination_hash)} {time_string} is a server but it's app data is invalid"
-    #             )
 
     def received_announce(self, destination_hash, announced_identity, app_data):
         print(f"received {destination_hash} data: {app_data}")
         if app_data:
             app_data = bytearray(app_data)
-            app_data.extend(bytes([0x00]))
             ann = PastAnnouncement.from_appdata(destination_hash, time.time(), app_data)
             if ann:
                 ann.print()
                 self.storage.add_to_list(ann)
+
+
+class PastAnnouncement:
+    # They are stored as a [(DestinationHash as bytes, Timestamp Last Heard as a double, settings)]
+    def __init__(self, destination, timestamp, settings):
+        self.destination = destination
+        self.timestamp = timestamp
+        self.settings = settings
+
+    @classmethod
+    def from_appdata(cls, destination_bytes, timestamp, app_data):
+        try:
+            settings = ServerSettings.read(ByteWrapper(app_data))
+            return cls(destination_bytes, timestamp, settings)
+        except Exception:
+            return None
+
+    @classmethod
+    def read(cls, wrapper):
+        destination_bytes = wrapper.read_exact(16)
+        timestamp = struct.unpack("!d", wrapper.read_exact(8))[0]
+        settings_size = struct.unpack("!H", wrapper.read_exact(2))[0]
+        settings = ServerSettings.read(ByteWrapper(wrapper.read_exact(settings_size)))
+        return cls(destination_bytes, timestamp, settings)
+
+    def to_bytes(self):
+        data = bytearray([])
+        data.extend(self.destination)
+        data.extend(struct.pack("!d", self.timestamp))
+        ann_data = self.settings.to_bytes()
+        data.extend(struct.pack("!H", len(ann_data)))
+        data.extend(self.settings.to_bytes())
+        return data
+
+    def print(self):
+        ago = time.time() - self.timestamp
+        time_string = time_formatting(ago)
+        self.settings.print(f"{RNS.prettyhexrep(self.destination)} {time_string} ")
+
+
+class AnnouncementStorage:
+    # first byte is just a versioning byte so if we change formatting we can discard the old stuff in the file
+    # but the format is the same
+    #
+    # announcements are in ascending timestamp order, stale entries are on top
+    def __init__(self):
+        data = read_file_binary("announcement-storage")
+        if data == None:
+            self.announcements = []
+        else:
+            self.announcements = self.from_bytes(ByteWrapper(data))
+
+    def add_to_list(self, past_announcement):
+        print("adding new", past_announcement)
+        for i, existing_announcement in enumerate(self.announcements):
+            if existing_announcement.destination == past_announcement.destination:
+                if existing_announcement.timestamp <= past_announcement.timestamp:
+                    self.announcements.remove(existing_announcement)
+                    break
+                else:
+                    return
+
+        for i, existing_announcement in enumerate(self.announcements):
+            if existing_announcement.timestamp >= past_announcement.timestamp:
+                self.announcements.insert(i, past_announcement)
+                self.save()
+                return
+
+        self.announcements.append(past_announcement)
+        self.save()
+
+    def print(self):
+        for past_announcement in self.announcements:
+            past_announcement.print()
+
+    def to_bytes(self):
+        data = bytearray([])
+        data.extend(bytes([0x00]))
+
+        for past_announce in self.announcements:
+            data.extend(past_announce.to_bytes())
+
+        return data
+
+    def save(self):
+        write_file_binary("announcement-storage", self.to_bytes())
+
+    def from_bytes(self, wrapper: ByteWrapper):
+        announcements = []
+        version = wrapper.read_exact(1)
+        # print(version)
+        if version != bytes([0x00]):
+            return announcements
+
+        # could probably silently fail.
+        while wrapper.bytes_left() != 0:
+            ann = PastAnnouncement.read(wrapper)
+            announcements.append(ann)
+
+        return announcements
+
+
+# self.storage.add_to_list(ann)

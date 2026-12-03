@@ -4,7 +4,7 @@ import threading
  
 BUFFER_TIME = 0.05
 
-class FilterChoke():
+class FilterChoke:
     def __init__(self, filter):
         self.filter = filter
         self.send_time = time.perf_counter()

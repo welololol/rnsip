@@ -1,3 +1,4 @@
+from read_parser import DataWrapper
 import ipaddress
 import threading
 import struct
@@ -6,153 +7,30 @@ import RNS
 from const import *
 
 
-class ReticulumBufferWrapper:  # Utility class because the reticulum callback thing is kinda ass to use otherwise and likes to break
-    def __init__(self, channel, id):
-        self.buffer = RNS.Buffer.create_bidirectional_buffer(
-            id, id, channel, self.data_in
-        )
-        self.event = threading.Event()
-        self.broken = False
-        self.id = id
-        self.held = 0
-
-    def data_in(self, len):
-        self.held = len
-        self.event.set()
-
-    def clear_all_blocking(self):
-        self.broken = True
-        self.event.set()
-
-    def read_exact(
-        self, len_data
-    ):  # weird fix to do make callback work. Reads that specific amount of bytes and waits
-        # if there isn't enough bytes then wait (not impl yet but it'll probably be fine)
-        while self.held < len_data:
-            self.event.wait()
-            self.event.clear()
-            if self.broken:
-                return None
-
-        print(len_data, self.held)
-        data = self.buffer.read(len_data)
-        if data == None:
-            return None
-
-        self.held -= len(data)
-        return data
-        # return self.buffer.read(len_data)
-
-    def read(self, len_data):  # same as read_exact but without that extra case.
-        while self.held == 0:
-            cleared = self.event.wait(timeout=10)
-            if cleared:
-                self.event.clear()
-            if self.broken:
-                return None
-
-        print("about to read: ", threading.current_thread())
-        if self.broken:
-            return None
-        data = self.buffer.read(len_data)
-        if data == None:
-            return None
-
-        self.held -= len(data)
-        return data
-
-        # return self.buffer.read1(len_data)
-
-    def write(self, data):
-        if self.broken:
-            return
-        a = self.buffer.write(data)
-        if a != len(data):
-            print("didn't write everything")
-            return None
-        if self.broken:
-            return
-        self.buffer.flush()  # flush seems to be requried or everything breaks
-
-
-class ConnectionType:
-    # host:port and then udp/tcp pair.
-    # host can be anythign in the host type
-    def __init__(self, type, host, port):
-        self.type = type
-        self.host = host
-        self.port = port
-
-    @classmethod
-    def read_buf(cls, read_func, cannonise=False):
-        b = read_func(3)
-        connection_response = struct.unpack("!BBx", b)
-        version = connection_response[
-            0
-        ]  ## we don't really bother too much checking this.
-        type = connection_response[1]
-
-        host = HostType.read_buf(read_func, cannonise=cannonise)
-
-        port = struct.unpack("!H", read_func(2))[0]
-        # print(f"Connection info: {version},{type},{host.atyp},{host.hostname}:{port}")
-        return cls(type, host, port)
-
-    @classmethod
-    def from_str_and_type(cls, string, type):
-        tuple = string.split(":")
-        if (
-            len(tuple) == 1
-        ):  ## user just put in a port, so we assume they mean localhost
-            port = tuple[0]
-            host = "127.0.0.1"
-        else:
-            host = tuple[0]
-            port = tuple[1]
-
-        port = int(port)
-
-        return cls(type, HostType.from_str(host), port)
-
-    def write(self):
-        b = bytearray([])
-
-        b.extend(struct.pack("!BBx", SOCKS_VERSION, self.type))
-        b.extend(self.host.write())
-
-        b.extend(struct.pack("!H", self.port))
-        print(b)
-        return b
-
-    def __str__(self):
-        if self.type == CMD_CONNECT:
-            return f"{self.host.hostname}:{self.port} TCP"
-        else:
-            return f"{self.host.hostname}:{self.port} UDP"
-
-
 class HostType:
     def __init__(self, atyp, hostname):
         self.atyp = atyp
         self.hostname = hostname  # a string btw
 
     @classmethod
-    def read_buf(cls, read_func, cannonise=False):
-        connection_response = struct.unpack("!B", read_func(1))
+    def read(cls, byte_wrapper: DataWrapper, cannonise=False):
+        connection_response = struct.unpack("!B", byte_wrapper.read_exact(1))
         atyp = connection_response[0]
 
         if atyp == ATYP_EXIT:
             return None
         elif atyp == ATYP_IPV4:  ## ipv4 host
-            hostname = socket.inet_ntoa(read_func(4))
+            hostname = socket.inet_ntoa(byte_wrapper.read_exact(4))
         elif atyp == ATYP_ALL:
-            hostname = ""
+            hostname = "all"
+        elif atyp == ATYP_PUBLIC:
+            hostname = "public"
         elif atyp == ATYP_DOMAINNAME:  ## hostname host
-            host_size = struct.unpack("!B", read_func(1))[0]
-            data = read_func(host_size)
+            host_size = struct.unpack("!B", byte_wrapper.read_exact(1))[0]
+            data = byte_wrapper.read_exact(host_size)
             hostname = data.decode("utf-8")
         elif atyp == ATYP_IPV6:  # ipv6 host
-            hostname = socket.inet_ntop(socket.AF_INET6, read_func(16))
+            hostname = socket.inet_ntop(socket.AF_INET6, byte_wrapper.read_exact(16))
         else:
             print("invalid for some reason")
             # while True:
@@ -167,7 +45,6 @@ class HostType:
             return cls(ATYP_ALL, "")
         elif host == "localhost":
             return cls(ATYP_IPV4, "127.0.0.1")
-
         else:
             try:
                 ip = ipaddress.ip_address(host)
@@ -180,8 +57,6 @@ class HostType:
                 return cls(ATYP_DOMAINNAME, host)
 
     def __str__(self):
-        if self.atyp == ATYP_ALL:
-            return "all"
         return self.hostname
 
     def write(self):
@@ -201,18 +76,29 @@ class HostType:
             print("write function not working")
         return b
 
-    def filter(self, ip_addr, domain):
-        print(self.atyp, self.hostname, ip_addr, domain)
-        print(ip_addr == self.hostname)
-        print(type(ip_addr), type(self.hostname))
+    def filter(self, ipv4, ipv6, domain):
         if self.atyp == ATYP_DOMAINNAME:
             return domain == self.hostname
         elif self.atyp == ATYP_ALL:
             return True
         elif self.atyp == ATYP_IPV4:
-            return ip_addr == self.hostname
+            return ipv4 == self.hostname
         elif self.atyp == ATYP_IPV6:
-            return ip_addr == self.hostname
+            return ipv6 == self.hostname
+        elif self.atyp == ATYP_PUBLIC:
+            try:
+                ipv4_ad = ipaddress.ip_address(ipv4)
+                if ipv4_ad.is_global:
+                    return True
+            except:
+                pass
+            try:
+                ipv6_ad = ipaddress.ip_address(ipv6)
+                if ipv6_ad.is_global:
+                    return True
+            except:
+                pass
+            return False
         else:
             print("nothign to filter")
             return False
@@ -239,11 +125,11 @@ class PortFilter:
         return self
 
     @classmethod
-    def read_buf(cls, read_func, stated_type):
+    def read(cls, byte_wrapper: ByteWrapper, stated_type):
         if stated_type == FILTER_FLAG_PORT_ALL:
             return cls(stated_type, None)
         elif stated_type == FILTER_FLAG_PORT_SINGULAR:
-            return cls(stated_type, struct.unpack("!H", read_func(2))[0])
+            return cls(stated_type, struct.unpack("!H", byte_wrapper.read_exact(2))[0])
         else:
             print("uh oh")
 
@@ -260,102 +146,6 @@ class PortFilter:
             return self.ports == port
         else:
             return False
-
-
-class BufferTcpExchange:
-    def read_from_reticulum_side(self):
-        while True:
-            data = self.wrapped_buffer.read(DEFAULT_PACKET_SIZE)
-            if data != None:
-                self.filter_choke.read_pause(len(data))
-                print(f"read {len(data)}")
-            else:
-                print("none read")
-                self.teardown_otherside()
-                break
-            try:
-                self.socket.sendall(data)
-            except OSError as e:  # if we can't send to socket, it's cooked then return.
-                print(f" error: {e}")
-                self.teardown_otherside()
-                break
-        self.teardown_socket()
-
-    def write_to_reticulum_side(self):
-        while True:
-            try:
-                data = self.socket.recv(DEFAULT_PACKET_SIZE)
-                if data != None:
-                    print(f"write {len(data)} {self.filter_choke}")
-                    if len(data) != 0:
-                        print("before pause")
-                        self.filter_choke.write_pause(len(data))
-                        print("after pause")
-                        self.wrapped_buffer.write(data)
-                    else:
-                        self.teardown_otherside()
-                        break
-                else:
-                    print("none write")
-            except Exception as exception:
-                self.teardown_otherside()
-                break
-
-        self.teardown_socket()
-
-    # if the other side told us to close or something happened locally
-    def teardown_socket(self):
-        print(f" end socket {self.wrapped_buffer.id}")
-        self.wrapped_buffer.clear_all_blocking()
-        try:
-            self.socket.shutdown(socket.SHUT_RDWR)
-        except OSError:  # shutting down a socket that is closed gives us this so.
-            pass
-        finally:
-            self.socket.close()
-        ## generally the threads will teardown themselves at this piont.
-
-    # if our local side's socket disconnects we should notify the other side
-    def teardown_otherside(self):
-        if not self.already_deleted:
-            self.destroy_buffer_func()
-            self.already_deleted = True
-            self.wrapped_buffer.clear_all_blocking()
-
-    def __init__(self, wrapped_buffer, filter_choke, socket, destroy_buffer_func):
-        self.socket = socket
-        self.filter_choke = filter_choke
-        self.wrapped_buffer = wrapped_buffer
-        self.already_deleted = False
-        self.destroy_buffer_func = destroy_buffer_func
-
-        self.read_thread = threading.Thread(
-            target=self.read_from_reticulum_side, args=(), daemon=True
-        )
-        self.write_thread = threading.Thread(
-            target=self.write_to_reticulum_side, args=(), daemon=True
-        )
-        self.read_thread.start()
-        self.write_thread.start()
-
-
-class ConnectionSpeeds:  # downspeed followed by upspeed always
-    def __init__(self, upspeed, downspeed):
-        self.upspeed = upspeed
-        self.downspeed = downspeed
-
-    def write(self):
-        b = bytearray([])
-        b.extend(struct.pack("!LL", self.downspeed, self.upspeed))
-        return b
-
-    def __str__(self):
-        return f"{self.downspeed}B/s down, {self.upspeed}B/s up"
-
-    @classmethod
-    def read_buf(cls, read_func):
-        downspeed, upspeed = struct.unpack("!LL", read_func(8))
-        return cls(upspeed, downspeed)
 
 
 def convert_str_to_destination(destination_hexhash):
@@ -386,21 +176,3 @@ def convert_str_to_destination(destination_hexhash):
     except Exception as e:
         RNS.log("Invalid destination entered. Check your input!")
         RNS.log(str(e) + "\n")
-
-
-def read_exact_from_socket(socket, n):
-    buff = bytearray(n)
-    pos = 0
-    while pos < n:
-        cr = socket.recv_into(memoryview(buff)[pos:])
-        if cr == 0:
-            raise EOFError
-        pos += cr
-    return buff
-
-
-# don't wanna require python 3.15 yet so we just manually make the function which might be slow i guess but it's fine.
-def take_bytes(buffer, n):
-    data = bytes(buffer[: n + 1])
-    del buffer[: n + 1]
-    return data

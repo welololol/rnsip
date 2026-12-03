@@ -1,3 +1,4 @@
+from connection import ConnectionSpeeds
 from chokes import FilterChoke
 from socketserver import TCPServer
 import argparse
@@ -19,6 +20,7 @@ class Filter:
         udp_associate,
         bind,
         port_filter,
+        socks_proxy
     ):
         self.host_filter = host_filter
         self.connection_speed = connection_speed
@@ -27,6 +29,7 @@ class Filter:
         self.udp_associate = udp_associate
         self.bind = bind
         self.port_filter = port_filter
+        self._socks_proxy = socks_proxy
 
     @classmethod
     def from_args(cls, args):
@@ -55,6 +58,7 @@ class Filter:
             bind,
             udp_associate,
             port_filter,
+            args.proxy
         )
 
     def print(self, number="?"):
@@ -94,19 +98,19 @@ class Filter:
         return temp
 
     @classmethod
-    def from_bytes(cls, read_func):
-        host_filter = HostType.read_buf(read_func)
+    def read(cls, byte_wrapper: DataWrapper):
+        host_filter = HostType.read(byte_wrapper)
         if host_filter == None:
             return None
-        flag_byte = read_func(1)[0]
-        port_filter = PortFilter.read_buf(read_func, FILTER_PORT_BITS & flag_byte)
+        flag_byte = byte_wrapper.read_exact(1)[0]
+        port_filter = PortFilter.read(byte_wrapper, FILTER_PORT_BITS & flag_byte)
         inverse = FILTER_FLAG_INVERSE & flag_byte > 0
         connect = FILTER_FLAG_CONNECT & flag_byte > 0
         bind = FILTER_FLAG_BIND & flag_byte > 0
         udp_associate = FILTER_FLAG_UDP_ASSOCIATE & flag_byte > 0
 
         if FILTER_FLAG_STATE_SPEEDS & flag_byte > 0:
-            connection_speed = ConnectionSpeeds.read_buf(read_func)
+            connection_speed = ConnectionSpeeds.read(byte_wrapper)
 
         return cls(
             host_filter,
@@ -116,20 +120,18 @@ class Filter:
             bind,
             udp_associate,
             port_filter,
+            None
         )
 
-    def is_hit(self, ip_addr, hostname, port, method):
-        print("in1")
+    def is_hit(self, ipv4, ipv6, hostname, port, method):
         if (
             (method == CMD_CONNECT) & self.connect
             | (method == CMD_BIND) & self.bind
             | (method == CMD_UDP_ASSOCIATE)
             | self.udp_associate
         ):
-            print("in2")
             port_accepted = self.port_filter.filter(port)
-            host_accepted = self.host_filter.filter(ip_addr, hostname)
-            print(port_accepted, host_accepted)
+            host_accepted = self.host_filter.filter(ipv4, ipv6, hostname)
             return port_accepted and host_accepted
 
         return False
@@ -167,6 +169,7 @@ class ServerSettings:
         allow.add_argument("hostname")
         allow.add_argument("--upspeed", help="bar help", type=int)
         allow.add_argument("--downspeed", help="bar help", type=int)
+        allow.add_argument("--proxy", help="bar help", default=None)
         allow.add_argument("--tcp", help="default")
         allow.add_argument("--udp", help="default")
 
@@ -223,21 +226,21 @@ class ServerSettings:
         return b
 
     @classmethod
-    def from_bytes(cls, read_func):
+    def read(cls, byte_wrapper: ByteWrapper):
         self = cls()
         # strings are dynamic so we have to do some funky stuff here
-        name_size = struct.unpack("!B", read_func(1))[0]
-        self.name = read_func(name_size).decode("utf-8")
+        name_size = struct.unpack("!B", byte_wrapper.read_exact(1))[0]
+        self.name = byte_wrapper.read_exact(name_size).decode("utf-8")
 
-        flag_byte = struct.unpack("!B", read_func(1))[0]
+        flag_byte = struct.unpack("!B", byte_wrapper.read_exact(1))[0]
         self.requires_identity = flag_byte & ANN_FLAG_REQUIRE_IDENTITY > 0
 
-        desc_size = struct.unpack("!B", read_func(1))[0]
-        self.description = read_func(desc_size).decode("utf-8")
+        desc_size = struct.unpack("!B", byte_wrapper.read_exact(1))[0]
+        self.description = byte_wrapper.read_exact(desc_size).decode("utf-8")
 
         self.options = []
-        while True:
-            filter = Filter.from_bytes(read_func)
+        while byte_wrapper.bytes_left() != 0:
+            filter = Filter.read(byte_wrapper)
             if filter == None:
                 break
             else:

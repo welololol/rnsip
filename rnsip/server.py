@@ -1,3 +1,8 @@
+import vendor.sockslib as sockslib
+from read_parser import EndException
+from read_parser import SocketWrapper
+from connection import ConnectionType, BufferTcpExchange
+from read_parser import BufferWrapper
 from tracemalloc import DomainFilter
 from asyncio.constants import ACCEPT_RETRY_DELAY
 import threading
@@ -8,7 +13,6 @@ import time
 import filtering
 import chokes
 from utility import *
-from RNS.vendor import umsgpack as msgpack
 from const import *
 
 
@@ -30,13 +34,11 @@ class Server:  # only one instance of this exists
 
         threading.Thread(target=self.announcement_loop, args=(), daemon=False).start()
         destination.set_link_established_callback(self.link_connection)
-        print(f"Destination: {RNS.prettyhexrep(destination.hash)}")
 
     def announcement_loop(self):
         settings_bytes = self.settings.to_bytes()
-        print(settings_bytes)
         while True:
-            print("annoced")
+            print(f"Announced Destination: {RNS.prettyhexrep(self.destination.hash)}")
             self.destination.announce(app_data=settings_bytes)
             time.sleep(self.settings._announcement_rate * 60)
 
@@ -65,8 +67,8 @@ class ServerLink:  # This is the per client/link connection
         self.adding_connections_lock = threading.Lock()
         self.master_buffer = MasterBufferServer(self, self.channel)
         self.accepting = False
+        print(f"creation of link: {link_id}")
         self.buffer_of_connections(1)
-        print("end")
 
     def teardown(self):
         RNS.log("TEARING DOWN LINK (kill all connections?)")
@@ -99,59 +101,61 @@ class ServerLink:  # This is the per client/link connection
 
 class MasterBufferServer:
     def master_interaction_thread(self):
-        settings = self.server_link.server.settings
-        buffer = self.buffer
+        try:
+            settings = self.server_link.server.settings
+            buffer = self.buffer
 
-        initial_request = struct.unpack("!BH", buffer.read_exact(3))  ## change later
-        cmd = initial_request[0]
-        if cmd != 0x01:
-            print(f" client send invalid command {cmd}")
-            self.server_link.teardown_link()
+            initial_request = struct.unpack(
+                "!BH", buffer.read_exact(3)
+            )  ## change later
+            cmd = initial_request[0]
+            if cmd != 0x01:
+                print(f" client send invalid command {cmd}")
+                self.server_link.teardown_link()
 
-        password_len = initial_request[1]
-        password = buffer.read_exact(password_len).decode("utf-8", errors="replace")
-        if password != settings._password and settings._password != "":
-            buffer.write(struct.pack("!B", INVALID))
-            self.server_link.teardown()
-            return
+            password_len = initial_request[1]
+            password = buffer.read_exact(password_len).decode("utf-8", errors="replace")
+            if password != settings._password and settings._password != "":
+                buffer.sendall(struct.pack("!B", INVALID))
+                self.server_link.teardown()
+                return
 
-        announce_data = settings.to_bytes()
-        announce_data.extend(bytearray([0x00]))
-        buffer.write(struct.pack("!B", ACCEPT_AND_ANNC))
-        buffer.write(announce_data)
-        self.server_link.accepting = True
-        while self.server_link.link != None:
-            cmd = struct.unpack("!B", buffer.read_exact(1))[0]
-            print(f"cmd {cmd}")
-            if cmd == END_CONNECTION:
-                connection_id = struct.unpack("!I", buffer.read_exact(4))[0]
-                threading.Thread(
-                    target=self.server_link.close_connection_local,
-                    args=(connection_id,),
-                    daemon=True,
-                ).start()
-            else:
-                pass
+            announce_data = settings.to_bytes()
+            buffer.sendall(struct.pack("!BH", ACCEPT_AND_ANNC, len(announce_data)))
+            buffer.sendall(announce_data)
+            self.server_link.accepting = True
+            while self.server_link.link != None:
+                cmd = struct.unpack("!B", buffer.read_exact(1))[0]
+                if cmd == END_CONNECTION:
+                    connection_id = struct.unpack("!I", buffer.read_exact(4))[0]
+                    threading.Thread(
+                        target=self.server_link.close_connection_local,
+                        args=(connection_id,),
+                        daemon=True,
+                    ).start()
+                else:
+                    pass
+        except EndException:
+            pass
 
     def teardown(self):
-        self.buffer.clear_all_blocking()
+        self.buffer.cancel()
 
     def __init__(self, server_link, channel):
         self.server_link = server_link
-        self.buffer = ReticulumBufferWrapper(channel, 0)
+        self.buffer = BufferWrapper(channel, 0)
         threading.Thread(
             target=self.master_interaction_thread, args=(), daemon=True
         ).start()
 
     def close_connection_signal(self, id):
         new_connection = struct.pack("!BI", END_CONNECTION, id)
-        print(new_connection)
-        self.buffer.write(new_connection)
+        self.buffer.sendall(new_connection)
 
 
 class Connection:  ## an individual tcp or udp connection (not really udp but that'll be insideo f this)
     def __init__(self, server_link, buffer_id):
-        self.buffer = ReticulumBufferWrapper(server_link.channel, buffer_id)
+        self.buffer = BufferWrapper(server_link.channel, buffer_id)
         self.server_link = server_link
         self.finished_handshake = False
         self.torndown = False
@@ -160,44 +164,15 @@ class Connection:  ## an individual tcp or udp connection (not really udp but th
             target=self.handshake, args=(), daemon=True
         ).start()
 
-    def handshake(self):
-        connection_type = ConnectionType.read_buf(self.buffer.read_exact)
-        if self.torndown:
-            return
-        elif not self.server_link.accepting:
-            self.buffer.write(bytes([REP_FAILURE]))
-            return
-
-        self.server_link.buffer_of_connections(self.buffer.id)
-        print(
-            f"[{self.server_link.link_id}] [{self.buffer.id}] from request connection has been formed to {str(connection_type)}"
-        )
-        new_address, choke, choke_id = filtering.filter_ip_based_on_settings(
-            connection_type, self.server_link.server.settings
-        )
-        if self.torndown:
-            return
-        if new_address != None:
-            self.buffer.write(struct.pack("!BB", REP_SUCCEEDED, choke_id))
-            if self.torndown:
-                return
-            connection_type.host.hostname = new_address
-            if connection_type.type == CMD_CONNECT:
-                self.run_connect(connection_type, choke)
-            else:
-                print(f"invalid cmd for handshake {connection_type.type}")
-        else:
-            self.buffer.write(bytes([REP_FAILURE]))
-
     def teardown(self, internal=True):
         # if internal then propagate upwards to clientlink so that the other side knows, if not just delete
         print(
             f"[{self.server_link.link_id}] [{self.buffer.id}] is being torn-down {internal}"
         )
         self.torndown = True
-        self.buffer.clear_all_blocking()
+        self.buffer.cancel()
         if self.finished_handshake:
-            self.buffer_exchange.teardown_socket()
+            self.buffer_exchange.teardown()
         else:
             ## must be paused on handshake
 
@@ -208,26 +183,79 @@ class Connection:  ## an individual tcp or udp connection (not really udp but th
                 self.buffer_exchange.wrapped_buffer.id
             )
 
+    def handshake(self):
+        try:
+            connection_type = ConnectionType.read(self.buffer)
+            if self.torndown:
+                return
+            elif not self.server_link.accepting:
+                self.buffer.sendall(bytes([REP_FAILURE]))
+                return
+
+            self.server_link.buffer_of_connections(self.buffer.id)
+            print(
+                f"[{self.server_link.link_id}] [{self.buffer.id}] from request connection has been formed to {connection_type}"
+            )
+            new_address, choke, choke_id = filtering.filter_ip_based_on_settings(
+                connection_type, self.server_link.server.settings
+            )
+            if self.torndown:
+                return
+            if new_address != None:
+                self.buffer.sendall(struct.pack("!BB", REP_SUCCEEDED, choke_id))
+                if self.torndown:
+                    return
+                connection_type.host.hostname = new_address
+                if connection_type.type == CMD_CONNECT:
+                    self.run_connect(connection_type, choke)
+                else:
+                    print(f"invalid cmd for handshake {connection_type.type}")
+            else:
+                self.buffer.sendall(bytes([REP_FAILURE]))
+        except EndException:
+            print("ended early")
+
     def get_connection_type():
         pass
 
-    def run_connect(self, connection_type, choke):
-        self.remote_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.remote_socket.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-        self.remote_socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        # self.remote_socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 30)
-        # self.remote_socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-        # self.remote_socket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+    def run_connect(self, connection_type: ConnectionType, choke):
 
-        self.remote_socket.connect(
-            (connection_type.host.hostname, connection_type.port)
-        )
+        proxy = choke.filter._socks_proxy
+        if proxy == None:
+            if connection_type.type == ATYP_IPV6:
+                self.remote_socket = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+            else:
+                self.remote_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self.remote_socket.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            self.remote_socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        else:
+            if connection_type.type == ATYP_IPV6:
+                sock = sockslib.SocksSocket(ip_protocol=socket.AF_INET6)
+            else:
+                sock = sockslib.SocksSocket()
+            address, port = proxy.split(":")
+            sock.set_proxy((address, int(port)))
+
+            self.remote_socket = sock
+
+
+        print(f"has proxy: {proxy}")
+
+        if connection_type.type == ATYP_IPV6:
+            self.remote_socket.connect(
+                (connection_type.host.hostname, connection_type.port, 0, 0)
+            )
+        else:
+            self.remote_socket.connect(
+                (connection_type.host.hostname, connection_type.port)
+            )
 
         if self.torndown:
             return
 
+        socket_wrapper = SocketWrapper(self.remote_socket)
         self.buffer_exchange = BufferTcpExchange(
-            self.buffer, choke, self.remote_socket, self.teardown
+            self.buffer, socket_wrapper, choke, self.teardown
         )
         self.finished_handshake = True
 

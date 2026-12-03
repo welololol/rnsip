@@ -1,5 +1,7 @@
+from connection import ConnectionType
 import argparse
 import time
+import connection
 from utility import *
 
 
@@ -15,7 +17,7 @@ class SocksOptionClient:
 
     def print(self):
         print(f"    Socks:")
-        print(f"        Socks Host: {str(self.socks_host)}")
+        print(f"        Socks Host: {self.socks_host}")
 
 
 class ForwardOptionClient:
@@ -31,18 +33,22 @@ class ForwardOptionClient:
 
     def print(self):
         print(f"    Forward:")
-        print(f"        Local Connection: {str(self.local_connection)}")
-        print(f"        Remote Connection: {str(self.local_connection)}")
+        print(f"        Local Connection: {self.local_connection}")
+        print(f"        Remote Connection: {self.local_connection}")
 
 
 class ClientSettings:
+    def __init__(self, destination, password, options):
+        self.destination = destination
+        self.password = password
+        self.options = options
+
     @classmethod
     def parse_args(cls, initial_args, additional_args):
-        self = cls()
-        self.destination = initial_args.destination
-        self.password = initial_args.password
+        destination = initial_args.destination
+        password = initial_args.password
 
-        self.options = []
+        options = []
         parser = argparse.ArgumentParser(prog="client")
         subparsers = parser.add_subparsers(help="idk what", dest="option")
 
@@ -65,16 +71,16 @@ class ClientSettings:
             filter_arg_list[-1].append(arg)
 
         for filter_arg in filter_arg_list:
-            print(filter_arg)
-            options, additional_args = parser.parse_known_args(filter_arg)
-            if options.option == "socks":
-                self.options.append(SocksOptionClient(options))
-            elif options.option == "forward":
-                self.options.append(ForwardOptionClient(options))
+            namespace, additional_args = parser.parse_known_args(filter_arg)
+            if namespace.option == "socks":
+                options.append(SocksOptionClient(namespace))
+            elif namespace.option == "forward":
+                options.append(ForwardOptionClient(namespace))
             else:
                 print(f"invalid settings {additional_args} {options}")
                 raise Exception
 
+        self = cls(destination, password, options)
         return self
 
     def print(self):
