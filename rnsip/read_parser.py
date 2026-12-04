@@ -43,6 +43,7 @@ class DataWrapper:
     def cancel(self):
         self.is_cancel = True
 
+
 class ByteWrapper(DataWrapper):
     def __init__(self, data: bytes | bytearray):
         super().__init__()
@@ -106,9 +107,14 @@ class BufferWrapper(
 ):  # Utility class because the reticulum callback thing is kinda ass to use otherwise and likes to break
     def __init__(self, channel, id):
         super().__init__()
-        self.buffer = RNS.Buffer.create_bidirectional_buffer(
-            id, id, channel, self.data_in
-        )
+
+        # we could manually implement raw for reader too instead of only for writer, will probably do at some point TODO
+        self.reader = RNS.Buffer.create_reader(id, channel, self.data_in)
+        self.writer = RNS.RawChannelWriter(id, channel)
+        # self.read.add_ready_callback(self.data_in)
+        # self.buffer = RNS.Buffer.create_bidirectional_buffer(
+        #     id, id, channel, self.data_in
+        # )
         self.new_data = threading.Event()
         self.broken = False
         self.id = id
@@ -120,7 +126,7 @@ class BufferWrapper(
         self.new_data.set()
 
     def wait_for_data(self):
-        cleared = self.new_data.wait(timeout=10)
+        cleared = self.new_data.wait(timeout=2)
         if cleared:
             self.new_data.clear()
 
@@ -131,11 +137,11 @@ class BufferWrapper(
     def read(self, bytes_to_read):
         while True:
             self.check_if_cancel()
-            data = self.buffer.read(bytes_to_read)
+            data = self.reader.read(bytes_to_read)
             # print(f"buffer: {data}")
             if data == None:
                 self.new_data.clear()
-                self.new_data.wait(timeout=10)
+                self.new_data.wait(timeout=2)
             elif len(data) == 0:
                 raise EndException
             else:
@@ -143,13 +149,12 @@ class BufferWrapper(
 
     def sendall(self, data):
         self.check_if_cancel()
-        a = self.buffer.write(data)
-        if a != len(data):
-            print("didn't write everything")
-            raise Exception  # not sure what exception to even raise here, because I don't think this can even happen looking into rns's codebase
-        self.check_if_cancel()
-        self.buffer.flush()  # flush seems to be requried or everything breaks
-        self.check_if_cancel()
+        while len(data) != 0:
+            written = self.writer.write(data)
+            data = data[written:]
+            self.check_if_cancel()
+
 
     def cancel(self):
         super().cancel()
+        self.new_data.set()

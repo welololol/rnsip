@@ -51,7 +51,7 @@ def main():
         configdir=namespace.configdir, loglevel=int(namespace.debug_level)
     )
     discovery_instance = discovery.Discovery()
-    # threading.Thread(target=thread_printer_debug).start()
+    threading.Thread(target=thread_printer_debug).start()
     if subcommand == "client":
         settings = ClientSettings.parse_args(namespace, extra_args)
         client_connection = client.Client(settings)

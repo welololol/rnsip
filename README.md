@@ -17,7 +17,7 @@ Two parts to this one:
 
 ## Installation
 
-Right now you just have to do `python3 rnsip/main.py`, there's no proper install thing yet.
+Right now you just have to do `python3 rnsip/main.py`, there's no proper install thing yet. You just need RNS installed and it'll work
 
 ## Usage
 

@@ -167,7 +167,7 @@ def convert_str_to_destination(destination_hexhash):
             RNS.Transport.await_path(des_bytes)
 
         server_identity = RNS.Identity.recall(des_bytes)
-        print(f"server identity {server_identity}")
+        print(f"identity: {server_identity}")
         return RNS.Destination(
             server_identity,
             RNS.Destination.OUT,

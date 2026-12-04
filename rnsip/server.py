@@ -155,40 +155,35 @@ class MasterBufferServer:
 
 class Connection:  ## an individual tcp or udp connection (not really udp but that'll be insideo f this)
     def __init__(self, server_link, buffer_id):
+        self.buffer_id = buffer_id
         self.buffer = BufferWrapper(server_link.channel, buffer_id)
         self.server_link = server_link
         self.finished_handshake = False
         self.torndown = False
         self.remote_socket = None
+        self.buffer_exchange = None
         self.handshake_thread = threading.Thread(
             target=self.handshake, args=(), daemon=True
         ).start()
 
     def teardown(self, internal=True):
         # if internal then propagate upwards to clientlink so that the other side knows, if not just delete
-        print(
-            f"[{self.server_link.link_id}] [{self.buffer.id}] is being torn-down {internal}"
-        )
+        print(f"[{self.server_link.link_id}] [{self.buffer.id}] is being torn-down {internal}")
         self.torndown = True
         self.buffer.cancel()
-        if self.finished_handshake:
+        if self.buffer_exchange:
             self.buffer_exchange.teardown()
-        else:
-            ## must be paused on handshake
-
-            if self.remote_socket:  # assuming we ever even started the socket
-                self.remote_socket.close()
+        if self.remote_socket:  
+            self.remote_socket.close()
         if internal == True:
             self.server_link.close_connection_remote(
-                self.buffer_exchange.wrapped_buffer.id
+                self.buffer_id
             )
 
     def handshake(self):
         try:
             connection_type = ConnectionType.read(self.buffer)
-            if self.torndown:
-                return
-            elif not self.server_link.accepting:
+            if not self.server_link.accepting:
                 self.buffer.sendall(bytes([REP_FAILURE]))
                 return
 
@@ -199,12 +194,8 @@ class Connection:  ## an individual tcp or udp connection (not really udp but th
             new_address, choke, choke_id = filtering.filter_ip_based_on_settings(
                 connection_type, self.server_link.server.settings
             )
-            if self.torndown:
-                return
             if new_address != None:
                 self.buffer.sendall(struct.pack("!BB", REP_SUCCEEDED, choke_id))
-                if self.torndown:
-                    return
                 connection_type.host.hostname = new_address
                 if connection_type.type == CMD_CONNECT:
                     self.run_connect(connection_type, choke)
@@ -257,7 +248,6 @@ class Connection:  ## an individual tcp or udp connection (not really udp but th
         self.buffer_exchange = BufferTcpExchange(
             self.buffer, socket_wrapper, choke, self.teardown
         )
-        self.finished_handshake = True
 
     def run_udp_associate():
         pass
