@@ -50,6 +50,7 @@ def main():
     rns = RNS.Reticulum(
         configdir=namespace.configdir, loglevel=int(namespace.debug_level)
     )
+    discovery_instance = discovery.Discovery()
     # threading.Thread(target=thread_printer_debug).start()
     if subcommand == "client":
         settings = ClientSettings.parse_args(namespace, extra_args)
@@ -69,7 +70,7 @@ def main():
         # new_settings.print("other me")
         server_runner = server.Server(settings)
     elif subcommand == "discovery":
-        discovery_instance = discovery.Discovery(namespace, extra_args)
+        discovery_instance.args(namespace, extra_args)
     else:
         print("INVALID COMMAND")
 

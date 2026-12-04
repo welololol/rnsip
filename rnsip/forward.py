@@ -41,14 +41,9 @@ class TCPPortForward:
 
     def connection(self, tcp_connection):
         socket_wrapper = SocketWrapper(tcp_connection)
-        if hasattr(self.client, "client_link"):
-            print(
-                f"attempting to make connection to {self.remote_connection} from {self.local_connection}"
-            )
-            self.client.client_link.new_connection(
-                socket_wrapper, connection_type=self.remote_connection
-            )
-        else:
-            print(
-                f"attempted to make connection to {self.remote_connection} from {self.local_connection} but link has not been formed"
-            )
+        print(
+            f"attempting to make connection to {self.remote_connection} from {self.local_connection}"
+        )
+        self.client.new_connection(
+            socket_wrapper, connection_type=self.remote_connection
+        )

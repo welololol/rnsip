@@ -36,6 +36,13 @@ rnsip client <destination hash> --password "secret" socks 1080
 
 The lowest I've been able to load websites is about 10kb/s (and that's after waiting a while), with lowest being about 2kb/s before most services disconnect before more than a few packets go through
 
+you may also port forward, similar to ssh's -L option, for instance you could do
+```bash
+rnsip client <destination hash>
+socks 1080
+forward 25565 25565 # Same as doing localhost:25565 (which is the remote) localhost:25565 (which is where you'd be listening)
+forward 192.168.1.192:443 0.0.0.0:443 # allows binding to whatever address you want, so you can act as a proxy for whatever service you want.
+
 ### Server side
 
 Basic usage looks like this
@@ -63,7 +70,7 @@ You may additionally proxy traffic to another socksv5 instance, for instance to 
 ```bash
 rnsip  --identity <identity> server --name "tor exit" --description "including additional service"
 allow all --upspeed 10000 --downspeed 10000 --proxy 127.0.0.1:9050
-allow localhost:22 ## if upspeed and downspeed are not specified, copies from the value above
+allow localhost:22 ## but you can proxy local stuff.
 ```
 ### Discovery
 

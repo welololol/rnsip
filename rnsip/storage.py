@@ -27,6 +27,7 @@ def write_file_binary(name, data, mode=None):
         except OSError:
             mode = 0o600
     temporary_path = path + ".tmp"
+    os.makedirs(config_path(), exist_ok=True)
     descriptor = os.open(temporary_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(descriptor, "wb") as output:
         os.chmod(temporary_path, mode)

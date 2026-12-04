@@ -11,28 +11,34 @@ from server_settings import ServerSettings
 
 
 class Discovery:
-    def __init__(self, namespace, extra_args):
-        # print("discovery enabled")
+    def __init__(self):
+        self.announcement_storage = AnnouncementStorage()
+        self.add_from_cache(self.announcement_storage)
+        self.handler = AnnouncementHandler(self.announcement_storage)
+        RNS.Reticulum.get_instance().wants_destination_type(
+            f"{APP_NAME}.{SOCKS_ASPECT}"
+        )
+        RNS.Transport.register_announce_handler(self.handler)
+
+    def listen(self, print_incoming=False):
+        pass
+
+    def args(self, namespace, extra_args):
         parser = argparse.ArgumentParser(prog="client")
         subparsers = parser.add_subparsers(help="idk what", dest="option")
 
         _listener = subparsers.add_parser("listen")
         _printer = subparsers.add_parser("print")
 
-        announcement_storage = AnnouncementStorage()
-        self.add_from_cache(announcement_storage)
         # announcement_storage.print()
         options = parser.parse_args(extra_args)
+        self.handler.printing = True
         if options.option == "listen":
-            handler = AnnouncementHandler(announcement_storage)
-            RNS.Reticulum.get_instance().wants_destination_type(
-                f"{APP_NAME}.{SOCKS_ASPECT}"
-            )
-            RNS.Transport.register_announce_handler(handler)
+            print("listening for socks announcements")
             while True:
                 time.sleep(1000)  # so the whole thing doesn't exit
         elif options.option == "print":
-            announcement_storage.print()
+            self.announcement_storage.print()
         else:
             print("Invalid discovery option")
 
@@ -55,14 +61,15 @@ class AnnouncementHandler:
     def __init__(self, storage):
         self.aspect_filter = f"{APP_NAME}.{SOCKS_ASPECT}"
         self.storage = storage
+        self.printing = False
 
     def received_announce(self, destination_hash, announced_identity, app_data):
-        print(f"received {destination_hash} data: {app_data}")
         if app_data:
             app_data = bytearray(app_data)
             ann = PastAnnouncement.from_appdata(destination_hash, time.time(), app_data)
             if ann:
-                ann.print()
+                if self.printing:
+                    ann.print()
                 self.storage.add_to_list(ann)
 
 
@@ -117,7 +124,6 @@ class AnnouncementStorage:
             self.announcements = self.from_bytes(ByteWrapper(data))
 
     def add_to_list(self, past_announcement):
-        print("adding new", past_announcement)
         for i, existing_announcement in enumerate(self.announcements):
             if existing_announcement.destination == past_announcement.destination:
                 if existing_announcement.timestamp <= past_announcement.timestamp:
