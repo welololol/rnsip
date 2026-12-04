@@ -29,7 +29,7 @@ basic usage looks like this
 rnsip client <destination hash> socks 1080
 ```
 
-you may also be required to insert a password (TODO doesn't actually do anything right now)
+you may also be required to insert a password
 ```bash
 rnsip client <destination hash> --password "secret" socks 1080
 ```
@@ -62,7 +62,7 @@ allow localhost:4242 --upspeed 10000 --downspeed 10000
 allow localhost:443 ## if upspeed and downspeed are not specified, copies from the value above
 allow 192.168.1.254:8080 --upspeed 1000 --downspeed 1000  ## supports ip addresses
 allow 192.168.1.253 --upspeed 1000 --downspeed 1000  ## not specifiying port number allows any port
-allow public:25565 # you can even restrict ports for public (TODO, add the public keyword thing)
+allow public:25565 # you can even restrict ports for public 
 allow google.com:443 # Hostnames do function though in this case you should use https://github.com/fr33n0w/rProxy instead
 ```
 
