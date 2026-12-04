@@ -42,6 +42,7 @@ rnsip client <destination hash>
 socks 1080
 forward 25565 25565 # Same as doing localhost:25565 (which is the remote) localhost:25565 (which is where you'd be listening)
 forward 192.168.1.192:443 0.0.0.0:443 # allows binding to whatever address you want, so you can act as a proxy for whatever service you want.
+```
 
 ### Server side
 
