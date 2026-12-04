@@ -43,10 +43,11 @@ def filter_ip_based_on_settings(connection_type, settings):
 
     choke = settings._filter_chokes[last_hit_filter_number]
 
-    return 
+    return (
         ip_addr_v4 or ip_addr_v6 or hostname,
         choke,
         last_hit_filter_number,
+    )
     # nothing is acceptable, return nil.
 
 
