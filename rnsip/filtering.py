@@ -22,7 +22,7 @@ def filter_ip_based_on_settings(connection_type, settings):
             )
     else:
         # we don't accept ranges or anything
-        return None, None
+        return None, None, None
 
     last_hit_filter = None
     last_hit_filter_number = None
@@ -36,18 +36,18 @@ def filter_ip_based_on_settings(connection_type, settings):
             last_hit_filter_number = i
 
     if last_hit_filter == None:
-        return None, None
+        return None, None, None
 
     if last_hit_filter.inverse == True:
-        return None, None
+        return None, None, None
 
     choke = settings._filter_chokes[last_hit_filter_number]
 
-    return (
+    return 
         ip_addr_v4 or ip_addr_v6 or hostname,
         choke,
         last_hit_filter_number,
-    )  # nothing is acceptable, return nil.
+    # nothing is acceptable, return nil.
 
 
 def convert_to_ip_string(host, port):

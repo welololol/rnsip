@@ -42,7 +42,9 @@ class HostType:
     @classmethod
     def from_str(cls, host):
         if host == "all":
-            return cls(ATYP_ALL, "")
+            return cls(ATYP_ALL, "all")
+        elif host == "public":
+            return cls(ATYP_PUBLIC, "public")
         elif host == "localhost":
             return cls(ATYP_IPV4, "127.0.0.1")
         else:
