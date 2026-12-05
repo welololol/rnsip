@@ -39,7 +39,10 @@ class Server:  # only one instance of this exists
         settings_bytes = self.settings.to_bytes()
         while True:
             print(f"Announced Destination: {RNS.prettyhexrep(self.destination.hash)}")
-            self.destination.announce(app_data=settings_bytes)
+            if self.settings._hidden:
+                self.destination.announce()
+            else:
+                self.destination.announce(app_data=settings_bytes)
             time.sleep(self.settings._announcement_rate * 60)
 
     def link_connection(self, link):
@@ -120,6 +123,19 @@ class MasterBufferServer:
                 self.server_link.teardown()
                 return
 
+            identity = (
+                self.server_link.link.get_remote_identity()
+            )  ## identity check at some point TODO
+
+            print(settings._allowed_identities)
+            print(identity,identity.get_public_key())
+            if not identity.hash in settings._allowed_identities and len(
+                settings._allowed_identities
+            ):
+                print(f"{identity} not allowed in")
+                buffer.sendall(struct.pack("!B", INVALID))
+                self.server_link.teardown()
+
             announce_data = settings.to_bytes()
             buffer.sendall(struct.pack("!BH", ACCEPT_AND_ANNC, len(announce_data)))
             buffer.sendall(announce_data)
@@ -168,17 +184,17 @@ class Connection:  ## an individual tcp or udp connection (not really udp but th
 
     def teardown(self, internal=True):
         # if internal then propagate upwards to clientlink so that the other side knows, if not just delete
-        print(f"[{self.server_link.link_id}] [{self.buffer.id}] is being torn-down {internal}")
+        print(
+            f"[{self.server_link.link_id}] [{self.buffer.id}] is being torn-down {internal}"
+        )
         self.torndown = True
         self.buffer.cancel()
         if self.buffer_exchange:
             self.buffer_exchange.teardown()
-        if self.remote_socket:  
+        if self.remote_socket:
             self.remote_socket.close()
         if internal == True:
-            self.server_link.close_connection_remote(
-                self.buffer_id
-            )
+            self.server_link.close_connection_remote(self.buffer_id)
 
     def handshake(self):
         try:
@@ -228,7 +244,6 @@ class Connection:  ## an individual tcp or udp connection (not really udp but th
             sock.set_proxy((address, int(port)))
 
             self.remote_socket = sock
-
 
         print(f"has proxy: {proxy}")
 

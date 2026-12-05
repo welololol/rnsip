@@ -1,8 +1,9 @@
 ## limits the max throughspeed
 import time
 import threading
- 
+
 BUFFER_TIME = 0.05
+
 
 class FilterChoke:
     def __init__(self, filter):

@@ -41,6 +41,7 @@ class Client:
 
     def new_link(self, link):
         print(f"sucessfully connected to <{self.settings.destination}>")
+        link.identify(self.settings.identity)
         self.client_link = ClientLink(link, self)
 
     def closed_link(self, link):
@@ -61,6 +62,7 @@ class ClientLink:
         self.connections = {}
         self.client_options = []
         self.channel = link.get_channel()
+        self.server_settings = None # get initialised after you properly connect
         self.master_buffer = MasterBufferClient(self, self.channel)
 
         for option in client.settings.options:
@@ -216,21 +218,11 @@ class SocksClientConnection:
             print(
                 f"[{self.buffer_id}]:{connection_type} connected on with filter:{filter_id}"
             )
-            choke = chokes.FilterChoke(
-                Filter(
-                    None,
-                    ConnectionSpeeds(100000000, 100000000),
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                )
-            )
+
+            local_filter_choke = self.client_link.server_settings._filter_chokes[filter_id]
             self.finished_handshake = True
             self.exchange_buffer = BufferTcpExchange(
-                self.buffer_wrapper, self.tcp, choke, destroy_buffer
+                self.buffer_wrapper, self.tcp, local_filter_choke, destroy_buffer
             )
 
     def teardown(self, internal=True):

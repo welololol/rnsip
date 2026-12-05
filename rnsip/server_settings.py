@@ -20,7 +20,7 @@ class Filter:
         udp_associate,
         bind,
         port_filter,
-        socks_proxy
+        socks_proxy,
     ):
         self.host_filter = host_filter
         self.connection_speed = connection_speed
@@ -58,7 +58,7 @@ class Filter:
             bind,
             udp_associate,
             port_filter,
-            args.proxy
+            args.proxy,
         )
 
     def print(self, number="?"):
@@ -98,8 +98,8 @@ class Filter:
         return temp
 
     @classmethod
-    def read(cls, byte_wrapper: DataWrapper):
-        host_filter = HostType.read(byte_wrapper)
+    def read(cls, byte_wrapper: DataWrapper, atyp=None):
+        host_filter = HostType.read(byte_wrapper, atyp=atyp)
         if host_filter == None:
             return None
         flag_byte = byte_wrapper.read_exact(1)[0]
@@ -120,7 +120,7 @@ class Filter:
             bind,
             udp_associate,
             port_filter,
-            None
+            None,
         )
 
     def is_hit(self, ipv4, ipv6, hostname, port, method):
@@ -145,23 +145,22 @@ class ServerSettings:
         self._announcement_rate = initial_args.announcement_rate
         self.name = initial_args.name
         self.description = initial_args.description
-        self.requires_identity = initial_args.requires_identity
+        # self.requires_identity = initial_args.requires_identity
         self._password = initial_args.password
+        self._dns_lookup = not initial_args.no_dns_lookup
+        self._hidden = not initial_args.hidden
 
-        if initial_args.identity != None:
-            if os.path.isfile(initial_args.identity):
-                identity = RNS.Identity.from_file(initial_args.identity)
-                if identity is None:
-                    raise SystemExit(
-                        f"could not read identity file {initial_args.identity}"
-                    )
-                self._identity = identity
-        else:
-            self._identity = RNS.Identity()
+        self._allowed_identities = []
+        for identity_string in initial_args.allow_identity:
+            hash = string_to_hash(identity_string)
+            if hash != None:
+                self._allowed_identities.append(hash)
 
-            # self._identity = get_default_identity()
+        self._identity = optional_identity_from_file(initial_args.identity)
+        # self._identity = get_default_identity()
 
         self.options = []
+        self.filters = []
         parser = argparse.ArgumentParser(prog="client")
         subparsers = parser.add_subparsers(help="idk what", dest="option")
 
@@ -173,26 +172,35 @@ class ServerSettings:
         allow.add_argument("--tcp", help="default")
         allow.add_argument("--udp", help="default")
 
+        nomadnet = subparsers.add_parser("nomadnet")
+        nomadnet.add_argument("nomadnet_destination")
+
+        lxmf = subparsers.add_parser("lxmf")
+        lxmf.add_argument("lxmf_destination")
+
         rolling_upspeed = 100000
         rolling_downspeed = 100000
 
-        filter_arg_list = []
+        option_arg_list = []
         for arg in additional_args:
-            if arg == "allow":
-                filter_arg_list.append([])
-            filter_arg_list[-1].append(arg)
+            if arg == "allow" or arg == "lxmf" or arg == "nomadnet":
+                option_arg_list.append([])
+            option_arg_list[-1].append(arg)
 
-        for filter_args in filter_arg_list:
-            options, additional_args = parser.parse_known_args(filter_args)
+        for option_args in option_arg_list:
+            options, additional_args = parser.parse_known_args(option_args)
             if options.option == "allow":
                 rolling_upspeed = options.upspeed or rolling_upspeed
                 rolling_downspeed = options.downspeed or rolling_downspeed
                 options.upspeed = rolling_upspeed
                 options.downspeed = rolling_downspeed
-                self.options.append(Filter.from_args(options))
+                self.filters.append(Filter.from_args(options))
             else:
-                print(f"invalid settings {additional_args} {options}")
-                raise Exception
+                option = generic_option_from_args(options)
+                option.print()
+                self.options.append(option)
+                # print(f"invalid settings {additional_args} {options}")
+                # raise Exception
         self.create_filter_chokes()
 
         return self
@@ -213,14 +221,16 @@ class ServerSettings:
         ## least significant 3 bits are for version, which is 0 for now
         # Most siginificant is for if you need to identify yourself
         flag_byte = 0x00
-        if self.requires_identity:
-            flag_byte |= ANN_FLAG_REQUIRE_IDENTITY
+        # if self.requires_identity:
+        # flag_byte |= ANN_FLAG_REQUIRE_IDENTITY
 
         b.extend(bytes([flag_byte]))
 
         b.extend(struct.pack("!B", min(len(self.description), 255)))
         b.extend(self.description.encode("utf-8")[:256])
 
+        for filter in self.filters:
+            b.extend(filter.to_bytes())
         for option in self.options:
             b.extend(option.to_bytes())
         return b
@@ -233,18 +243,28 @@ class ServerSettings:
         self.name = byte_wrapper.read_exact(name_size).decode("utf-8")
 
         flag_byte = struct.unpack("!B", byte_wrapper.read_exact(1))[0]
-        self.requires_identity = flag_byte & ANN_FLAG_REQUIRE_IDENTITY > 0
+        # self.requires_identity = flag_byte & ANN_FLAG_REQUIRE_IDENTITY > 0
 
         desc_size = struct.unpack("!B", byte_wrapper.read_exact(1))[0]
         self.description = byte_wrapper.read_exact(desc_size).decode("utf-8")
 
+        self.filters = []
         self.options = []
         while byte_wrapper.bytes_left() != 0:
-            filter = Filter.read(byte_wrapper)
-            if filter == None:
-                break
+            atyp = struct.unpack("!B", byte_wrapper.read_exact(1))[0]
+            if atyp < 16:
+                filter = Filter.read(byte_wrapper, atyp)
+                if filter == None:
+                    break
+                else:
+                    self.filters.append(filter)
             else:
-                self.options.append(filter)
+                other = generic_option_from_stream(byte_wrapper, atyp)
+                if other == None:
+                    break
+                else:
+                    self.options.append(other)
+
         self.create_filter_chokes()
 
         return self
@@ -254,8 +274,83 @@ class ServerSettings:
         print(f"    Name: {self.name}")
         print(f"    Description: {self.description}")
         flags = []
-        if self.requires_identity:
-            flags.append("Requires Identity")
+        # if self.requires_identity:
+        # flags.append("Requires Identity")
         print(f"    Flags: [{','.join(flags)}]")
+        for i, option in enumerate(self.filters):
+            option.print(number=(i + 1))
         for i, option in enumerate(self.options):
             option.print(number=(i + 1))
+
+
+class Option:
+    pass
+
+
+class LXMFOption(Option):
+    atyp = ATYP_LXMF
+    name = "lxmf"
+
+    def __init__(self, lxmf):  # LXMF represented just by the byte hash
+        self.LXMF = lxmf
+
+    @classmethod
+    def read(cls, stream):
+        return cls(stream.read_exact(16))
+
+    @classmethod
+    def from_args(cls, args):
+        return cls(string_to_hash(args.lxmf_destination))
+
+    def to_bytes(self):
+        bytes = bytearray([])
+        bytes.extend(struct.pack("!B",self.atyp))
+        bytes.extend(self.LXMF)
+        return bytes
+
+    def print(self, number="?"):
+        print(f"    [{number}]: LXMF: {RNS.prettyhexrep(self.LXMF)}")
+
+
+class NomadnetOption(Option):
+    atyp = ATYP_NOMADNET
+    name = "nomadnet"
+
+    def __init__(self, lxmf):  # nomadnet represented just by the byte hash
+        self.nomadnet = lxmf
+
+    @classmethod
+    def read(cls, stream):
+        return cls(stream.read_exact(16))
+
+    @classmethod
+    def from_args(cls, args):
+        return cls(string_to_hash(args.nomadnet_destination))
+
+    def to_bytes(self):
+        bytes = bytearray([])
+        bytes.extend(struct.pack("!B",self.atyp))
+        bytes.extend(self.nomadnet)
+        return bytes
+
+    def print(self, number="?"):
+        print(f"    [{number}]: nomadnet: {RNS.prettyhexrep(self.nomadnet)}")
+
+
+OPTIONS = [LXMFOption, NomadnetOption]
+
+
+def generic_option_from_args(args):
+    for option_class in OPTIONS:
+        if option_class.name == args.option:
+            return option_class.from_args(args)
+    print("invalid option")
+    raise Exception
+
+
+def generic_option_from_stream(stream, atyp):
+    for option_class in OPTIONS:
+        if option_class.atyp == atyp:
+            return option_class.read(stream)
+    print("invalid option")
+    raise Exception

@@ -29,9 +29,9 @@ basic usage looks like this
 rnsip client <destination hash> socks 1080
 ```
 
-you may also be required to insert a password
+you may also be required to insert a password and identify yourself depending on server settings
 ```bash
-rnsip client <destination hash> --password "secret" socks 1080
+rnsip --identity <identity path> client <destination hash> --password "secret" socks 1080
 ```
 
 The lowest I've been able to load websites is about 10kb/s (and that's after waiting a while), with lowest being about 2kb/s before most services disconnect before more than a few packets go through
@@ -53,8 +53,16 @@ rnsip  --identity <identity> --password "secret" server --name "my server" allow
 
 which creates an open socks proxy that allows connecting to any ip or hostname (including private and localhost) with upload and download limits of 10kB/s
 
+you may additionally restrict by identities
+```bash
+rnsip  --identity <identity> server --name "exclusive server"
+--allow-identity <identity hash 1>
+--allow-identity <identity hash 2>
+--hidden # prevents proxy from automatically being detected using the discovery mechanic and hides information about it
+allow all --upspeed 10000 --downspeed 10000
+```
 
-If you wish to only allow clients to connect to certain hostnames, ips or otherwise
+If you wish to only allow clients to connect to certain hostnames, ips or otherwise, as well as providing nomadnet and lxmf addresses
 
 ```bash
 rnsip  --identity <identity> server --name "local services" --description "outproxy to some services"
@@ -64,15 +72,19 @@ allow 192.168.1.254:8080 --upspeed 1000 --downspeed 1000  ## supports ip address
 allow 192.168.1.253 --upspeed 1000 --downspeed 1000  ## not specifiying port number allows any port
 allow public:25565 # you can even restrict ports for public 
 allow google.com:443 # Hostnames do function though in this case you should use https://github.com/fr33n0w/rProxy instead
+lxmf <LXMF hash> # gets displayed on connect and with announcements
+nomadnet <Nomadnet hash>
 ```
 
 You may additionally proxy traffic to another socksv5 instance, for instance to act as a tor bridge
 
 ```bash
 rnsip  --identity <identity> server --name "tor exit" --description "including additional service"
+--no-dns-lookup # disables dns being used to resolve domain names into ip addresses, which could leak your ip otherwise
 allow all --upspeed 10000 --downspeed 10000 --proxy 127.0.0.1:9050
 allow localhost:22 ## but you can proxy local stuff.
 ```
+
 ### Discovery
 
 rnsip automatically discovers socks servers from the network during opertion and saves them to a file, you can get all this data with

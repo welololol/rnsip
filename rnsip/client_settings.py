@@ -38,10 +38,11 @@ class ForwardOptionClient:
 
 
 class ClientSettings:
-    def __init__(self, destination, password, options):
+    def __init__(self, destination, password, options, identity):
         self.destination = destination
         self.password = password
         self.options = options
+        self.identity = identity
 
     @classmethod
     def parse_args(cls, initial_args, additional_args):
@@ -51,6 +52,8 @@ class ClientSettings:
         options = []
         parser = argparse.ArgumentParser(prog="client")
         subparsers = parser.add_subparsers(help="idk what", dest="option")
+        identity = optional_identity_from_file(initial_args.identity)
+        print(f"using client identity: {identity}")
 
         socks = subparsers.add_parser("socks")
         socks.add_argument("socks_host")
@@ -80,7 +83,7 @@ class ClientSettings:
                 print(f"invalid settings {additional_args} {options}")
                 raise Exception
 
-        self = cls(destination, password, options)
+        self = cls(destination, password, options, identity)
         return self
 
     def print(self):

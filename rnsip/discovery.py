@@ -20,9 +20,6 @@ class Discovery:
         )
         RNS.Transport.register_announce_handler(self.handler)
 
-    def listen(self, print_incoming=False):
-        pass
-
     def args(self, namespace, extra_args):
         parser = argparse.ArgumentParser(prog="client")
         subparsers = parser.add_subparsers(help="idk what", dest="option")
@@ -32,8 +29,8 @@ class Discovery:
 
         # announcement_storage.print()
         options = parser.parse_args(extra_args)
-        self.handler.printing = True
         if options.option == "listen":
+            self.handler.printing = True
             print("listening for socks announcements")
             while True:
                 time.sleep(1000)  # so the whole thing doesn't exit

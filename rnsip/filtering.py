@@ -7,6 +7,9 @@ def filter_ip_based_on_settings(connection_type, settings):
     host_string = connection_type.host.hostname
     host_type = connection_type.host.atyp
 
+    if not connection_type.host.valid_for_connect():
+        return None, None, None
+
     ip_addr_v4 = None
     ip_addr_v6 = None
     hostname = None
@@ -16,7 +19,7 @@ def filter_ip_based_on_settings(connection_type, settings):
         ip_addr_v6 = ipaddress.IPv6Address(host_string).compressed
     elif host_type == ATYP_DOMAINNAME:
         hostname = host_string
-        if True:  ## this would be if you want DNS
+        if settings.dns_lookup:  ## this would be if you want DNS
             ip_addr_v4, ip_addr_v6 = convert_to_ip_string(
                 hostname, connection_type.port
             )
