@@ -207,8 +207,8 @@ class ServerSettings:
 
     def create_filter_chokes(self):
         self._filter_chokes = []
-        for option in self.options:
-            self._filter_chokes.append(FilterChoke(option))
+        for filter in self.filters:
+            self._filter_chokes.append(FilterChoke(filter))
 
     def to_bytes(self):
         b = bytearray()
@@ -304,7 +304,7 @@ class LXMFOption(Option):
 
     def to_bytes(self):
         bytes = bytearray([])
-        bytes.extend(struct.pack("!B",self.atyp))
+        bytes.extend(struct.pack("!B", self.atyp))
         bytes.extend(self.LXMF)
         return bytes
 
@@ -329,7 +329,7 @@ class NomadnetOption(Option):
 
     def to_bytes(self):
         bytes = bytearray([])
-        bytes.extend(struct.pack("!B",self.atyp))
+        bytes.extend(struct.pack("!B", self.atyp))
         bytes.extend(self.nomadnet)
         return bytes
 
