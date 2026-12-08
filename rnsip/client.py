@@ -62,7 +62,7 @@ class ClientLink:
         self.connections = {}
         self.client_options = []
         self.channel = link.get_channel()
-        self.server_settings = None # get initialised after you properly connect
+        self.server_settings = None  # get initialised after you properly connect
         self.master_buffer = MasterBufferClient(self, self.channel)
 
         for option in client.settings.options:
@@ -219,9 +219,11 @@ class SocksClientConnection:
                 f"[{self.buffer_id}]:{connection_type} connected on with filter:{filter_id}"
             )
 
-            print(self.client_link.server_settings)
-            print(self.client_link.server_settings._filter_chokes)
-            local_filter_choke = self.client_link.server_settings._filter_chokes[filter_id]
+            # print(self.client_link.server_settings)
+            # print(self.client_link.server_settings._filter_chokes)
+            local_filter_choke = self.client_link.server_settings._filter_chokes[
+                filter_id
+            ]
             self.finished_handshake = True
             self.exchange_buffer = BufferTcpExchange(
                 self.buffer_wrapper, self.tcp, local_filter_choke, destroy_buffer
