@@ -1,10 +1,10 @@
-from server_settings import ServerSettings
 import os
 import struct
 import RNS
 import time
 import stat
-from const import *
+from .server_settings import ServerSettings
+from .const import *
 
 
 # Took half of this code from partyline tbh cause I don't know and don't want to know shit about saving

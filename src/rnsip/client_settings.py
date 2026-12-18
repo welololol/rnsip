@@ -1,9 +1,9 @@
-from connection import ConnectionType
 import argparse
 import time
-import connection
-from utility import *
 
+from .connection import ConnectionType
+from .connection import *
+from .utility import *
 
 class SocksOptionClient:
     def __init__(self, args):

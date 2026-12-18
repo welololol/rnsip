@@ -1,8 +1,8 @@
 # Copyright (c) John Woo. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
-from vendor.sockslib.socks import AuthenticationMethod
-from vendor.sockslib.socks import Socks
+from .socks import AuthenticationMethod
+from .socks import Socks
 import struct
 
 

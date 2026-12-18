@@ -1,23 +1,22 @@
-from client_settings import ForwardOptionClient, SocksOptionClient
-
-from connection import ConnectionSpeeds
-from read_parser import ByteWrapper
-from connection import BufferTcpExchange
-from server import Connection
-from connection import ConnectionType
-from read_parser import SocketWrapper, BufferWrapper
-from server_settings import ServerSettings
-import forward
-import socks
 import RNS
 import time
 import threading
 import struct
 import socket
-from server_settings import Filter
-import chokes
-from utility import *
-from const import *
+
+from .client_settings import ForwardOptionClient, SocksOptionClient
+from .connection import ConnectionSpeeds
+from .read_parser import ByteWrapper
+from .connection import BufferTcpExchange
+from .server import Connection
+from .connection import ConnectionType
+from .read_parser import SocketWrapper, BufferWrapper
+from .server_settings import ServerSettings
+from .forward import TCPPortForward
+from .socks import SocksProxyLocal
+from .server_settings import Filter
+from .utility import *
+from .const import *
 
 
 class Client:
@@ -67,9 +66,9 @@ class ClientLink:
 
         for option in client.settings.options:
             if isinstance(option, ForwardOptionClient):
-                self.client_options.append(forward.TCPPortForward(option, self))
+                self.client_options.append(TCPPortForward(option, self))
             elif isinstance(option, SocksOptionClient):
-                self.client_options.append(socks.SocksProxyLocal(option, self))
+                self.client_options.append(SocksProxyLocal(option, self))
             else:
                 print("properly implement errors later")
                 raise Exception

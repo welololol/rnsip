@@ -1,10 +1,11 @@
 # from read_parser import SocketWrapper
-from read_parser import SocketWrapper
 import RNS
 import socket
 import struct
 import threading
-from utility import *
+
+from .read_parser import SocketWrapper
+from .utility import *
 
 
 class SocksProxyLocal:

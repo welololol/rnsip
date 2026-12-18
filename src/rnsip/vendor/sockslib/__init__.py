@@ -3,8 +3,8 @@
 
 __version__ = "1.7.6"
 
-from vendor.sockslib.socks import *
-from vendor.sockslib.socksauth import *
+from .socks import *
+from .socksauth import *
 
 # from sockslib.socks import *
 # from sockslib.socksauth import *

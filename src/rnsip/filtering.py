@@ -1,7 +1,7 @@
-from const import *
 import socket
 import ipaddress
 
+from .const import *
 
 def filter_ip_based_on_settings(connection_type, settings):
     host_string = connection_type.host.hostname

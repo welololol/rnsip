@@ -17,10 +17,9 @@ Two parts to this one:
 
 ## Installation
 
-Right now you just have to do `python3 rnsip/main.py`, there's no proper install thing yet. You just need RNS installed and it'll work
+Doesn't exist on pypi, just do pipx install /path/, alternatively python3 rnsip/src/main.py will do the trick if you don't wish to install the package
 
 ## Usage
-
 
 ### Client Side
 

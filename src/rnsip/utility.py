@@ -1,4 +1,3 @@
-from read_parser import DataWrapper
 import re
 import os
 import ipaddress
@@ -6,8 +5,9 @@ import threading
 import struct
 import socket
 import RNS
-from const import *
 
+from .read_parser import DataWrapper
+from .const import *
 
 class HostType:
     def __init__(self, atyp, hostname):

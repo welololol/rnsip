@@ -1,13 +1,14 @@
-from connection import ConnectionSpeeds
-from chokes import FilterChoke
-from socketserver import TCPServer
 import argparse
 import os
 import sys
 import time
-from utility import *
-from const import *
+from socketserver import TCPServer
 from argparse import Namespace
+
+from .connection import ConnectionSpeeds
+from .chokes import FilterChoke
+from .utility import *
+from .const import *
 
 
 class Filter:

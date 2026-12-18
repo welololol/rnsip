@@ -1,19 +1,18 @@
-import vendor.sockslib as sockslib
-from read_parser import EndException
-from read_parser import SocketWrapper
-from connection import ConnectionType, BufferTcpExchange
-from read_parser import BufferWrapper
-from tracemalloc import DomainFilter
-from asyncio.constants import ACCEPT_RETRY_DELAY
 import threading
 import RNS
 import struct
 import socket
 import time
-import filtering
-import chokes
-from utility import *
-from const import *
+
+from tracemalloc import DomainFilter
+from asyncio.constants import ACCEPT_RETRY_DELAY
+
+from .filtering import filter_ip_based_on_settings
+from .read_parser import EndException, SocketWrapper, BufferWrapper
+from .connection import ConnectionType, BufferTcpExchange
+from .vendor.sockslib.socks import SocksSocket
+from .utility import *
+from .const import *
 
 
 class Server:  # only one instance of this exists

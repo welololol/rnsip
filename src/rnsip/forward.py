@@ -1,9 +1,9 @@
-from read_parser import SocketWrapper
 import socket
 import threading
 import RNS
-from const import *
-from utility import *
+from .read_parser import SocketWrapper
+from .const import *
+from .utility import *
 
 
 class TCPPortForward:

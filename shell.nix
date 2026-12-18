@@ -4,7 +4,7 @@ let
   python = pkgs.python3.override {
     self = python;
     packageOverrides = pyfinal: pyprev: {
-      reticulum-ip = pyfinal.callPackage ./default.nix { inherit pkgs; };
+      rnsip = pyfinal.callPackage ./default.nix { inherit pkgs; };
     };
   };
 
@@ -13,7 +13,7 @@ pkgs.mkShell {
   packages = [
     (python.withPackages (python-pkgs: [
       # select Python packages here
-      python-pkgs.reticulum-ip
+      python-pkgs.rnsip
     ]))
   ];
 }

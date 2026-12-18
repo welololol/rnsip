@@ -10,7 +10,7 @@
 
 # pkgs.buildFHSEnv {
 buildPythonPackage {
-  pname = "reticulum-ip";
+  pname = "rnsip";
   version = "0.1";
   format = "pyproject";
   __structuredAttrs = true;

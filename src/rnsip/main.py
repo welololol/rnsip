@@ -1,19 +1,15 @@
-from read_parser import ByteWrapper
 import RNS
-from RNS.vendor import umsgpack
 import os
 import time
 import socket
 import argparse
-import discovery
-import socks
-import client
-import server
-import forward
-from server_settings import *
-from client_settings import *
-# import asyncio_socks_server
 
+from .read_parser import ByteWrapper
+from .discovery import Discovery
+from .client import Client
+from .server import Server
+from .server_settings import *
+from .client_settings import *
 
 def main():
     parser = argparse.ArgumentParser(description="A reticulum ip proxy")
@@ -44,7 +40,6 @@ def main():
     parser_client.add_argument("--password", default="")
 
     parser_discovery = subparsers.add_parser("discovery")
-    # parser_discovery.add_argument("idk")
 
     namespace, extra_args = parser.parse_known_args()
     subcommand = namespace.subcommand
@@ -52,25 +47,21 @@ def main():
     rns = RNS.Reticulum(
         configdir=namespace.configdir, loglevel=int(namespace.debug_level)
     )
-    discovery_instance = discovery.Discovery()
-    # threading.Thread(target=thread_printer_debug).start()
+    discovery_instance = Discovery()
     if subcommand == "client":
         settings = ClientSettings.parse_args(namespace, extra_args)
-        client_connection = client.Client(settings)
+        client_connection = Client(settings)
         while True:  # pause forever
             time.sleep(100)
     elif subcommand == "server":
         settings = ServerSettings.parse_args(namespace, extra_args)
         settings.print("Current")
-        # data = settings.to_bytes()
-        # ServerSettings.read(ByteWrapper(data)).print("yea")
-        server_runner = server.Server(settings)
+        server_runner = Server(settings)
     elif subcommand == "discovery":
         discovery_instance.args(namespace, extra_args)
     else:
         print("INVALID COMMAND")
 
-    # print(f"identity hash: {identity.hash.hex()}")
 
 
 def thread_printer_debug():
@@ -80,7 +71,6 @@ def thread_printer_debug():
             print(thread)
 
 
-# print(list(threading.enumerate())) # for debugging
 
 if __name__ == "__main__":
     main()

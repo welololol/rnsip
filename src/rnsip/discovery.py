@@ -1,13 +1,13 @@
-from read_parser import ByteWrapper
-from storage import write_file_binary, read_file_binary, time_formatting
 import argparse
 import math
 import time
 import threading
 import struct
 import RNS
-from const import APP_NAME, SOCKS_ASPECT
-from server_settings import ServerSettings
+from .read_parser import ByteWrapper
+from .storage import write_file_binary, read_file_binary, time_formatting
+from .const import APP_NAME, SOCKS_ASPECT
+from .server_settings import ServerSettings
 
 
 class Discovery:

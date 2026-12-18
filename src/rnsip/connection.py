@@ -1,12 +1,11 @@
-from read_parser import EndException
-from read_parser import BufferWrapper, SocketWrapper
 import struct
 import socket
 import threading
-from utility import HostType
-from const import *
-from read_parser import DataWrapper
 
+from .read_parser import BufferWrapper, SocketWrapper, EndException
+from .utility import HostType
+from .const import *
+from .read_parser import DataWrapper
 
 class ConnectionType:
     # host:port and then udp/tcp pair.
