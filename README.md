@@ -5,7 +5,7 @@
 > While I want to make a stable protocol at some point, this will be unstable for the time being as I make a usable program
 
 
-reticulum-ip allows for proxying of ip traffic through the reticulum network. The wire format and repo intentionally is as minimial as possible to avoid reinventing the wheel.
+rnsip allows for proxying of ip traffic through the reticulum network. The wire format and repo intentionally is as minimial as possible to avoid reinventing the wheel.
 
 ## Yea but is this really necessary?
 
@@ -17,7 +17,7 @@ Two parts to this one:
 
 ## Installation
 
-Doesn't exist on pypi, just do pipx install /path/, alternatively python3 rnsip/src/main.py will do the trick if you don't wish to install the package
+Doesn't exist on pypi, just do pipx or pip install with /path/to/repo, alternatively python3 rnsip/src/main.py will do the trick if you don't wish to install the package
 
 ## Usage
 
@@ -41,6 +41,7 @@ rnsip client <destination hash>
 socks 1080
 forward 25565 25565 # Same as doing localhost:25565 (which is the remote) localhost:25565 (which is where you'd be listening)
 forward 192.168.1.192:443 0.0.0.0:443 # allows binding to whatever address you want, so you can act as a proxy for whatever service you want.
+forward www.cia.gov:22 127.0.0.1:42069 # you can also forward hostnames
 ```
 
 ### Server side
