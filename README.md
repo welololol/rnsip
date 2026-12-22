@@ -360,17 +360,15 @@ but then also that localhost is accessible with tcp at a high speed, localhost
 should then just not be accessible with udp at all. same with ports, if port 22 is
 avaliable on 127.0.0.5 but not the loopback generallyvb
 
+# Udp
 
-## Buffers suck
+Every time you open a udp connection, you allocate a ip address/hostname with one byte (max 256 udp connections and they must be binded to a specific ip address, security feature + saves on bytes)
 
-so instead of that we are gonna use the channel api, which at least resends so I don't have to remake that functionality, but buffers suck because you have to wait till it reads everythings before you can actually send more data (any high latency link sucks, and something spotty like lora only gets 20-30% of the advertised throughput which sucks and is way slower than it needs to be), and I'm not gonna remake channels because there's not much about resending when a thing hasn't made it that I can really improve a pond.
+I think something like this on the rns side for actually sending packets
 
-The raw link api could be used for udp.
+UDP packet 1: [RNS + LINK HEADER][INDEX BYTE][SEQUENCE NUMBER + NO FINISHED BIT 7 BITS 0x00][Stream Id 1 byte][DATA]
+UDP packet X: [RNS + LINK HEADER][INDEX BYTE][SEQUENCE NUMBER 7 BITS;][DATA]
+UDP packet N: [RNS + LINK HEADER][INDEX BYTE][SEQUENCE NUMBER 7 BITS; | 0x80][DATA] 
 
-So hwo this would work would be every channel packet has a stream id (ie, which tcp stream it is), and a packet id (rolling counter), and the remote reticulum instance listens for packets, and then writes the packets received to a dict to reconstruct the stream. ie you listen for message channel packets, and if you hear packets 2 and 3, you wait until you receive 1 and then you send the data for all packets up to 3 to be processed.
+we have to actually create a udp socket
 
-There would also be command packets, such as to destroy a stream, create a stream (with an associated number), and for the initial handshake. All of those should fit in one packet worth of data (like 350 bytes) so we are not overly fused about making buffers for them or anything (exception might be sending the announcement data because I think the channel at a mtu of 500 might be smaller than a pure announcement maybe. but that's not a giant deal we just limit announcement sizes to below that and call it a day, or send multiple packets.).
-
-Only risk that we we reuse a stream id and then an old packet gets resent, but the chances of that happening are really low assuming we can have 32000 stream ids, which should be possible anyways even with some constraints of messages.
-
-that or I could use the buffer api, and do stuff with callbacks, cause it just uses channels under the hood anyways. my issues are throughput and the api itself, throughput wouldn't be solved by using a channel. oh and like you only being able to send a buffer at a time?
