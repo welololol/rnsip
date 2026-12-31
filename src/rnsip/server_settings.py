@@ -113,7 +113,6 @@ class Filter:
         )
 
     def is_hit(self, ipv4, ipv6, hostname, port, method):
-        print(self.udp, method, CMD_UDP_ASSOCIATE, CMD_CONNECT)
         if (self.udp and method == CMD_UDP_ASSOCIATE) or ((not self.udp) and method == CMD_CONNECT):
             print("in")
             port_accepted = self.port_filter.filter(port)
@@ -134,7 +133,7 @@ class ServerSettings:
         # self.requires_identity = initial_args.requires_identity
         self._password = initial_args.password
         self._dns_lookup = not initial_args.no_dns_lookup
-        self._hidden = not initial_args.hidden
+        self._hidden = initial_args.hidden
 
         self._allowed_identities = []
         for identity_string in initial_args.allow_identity:
@@ -183,7 +182,7 @@ class ServerSettings:
                 self.filters.append(Filter.from_args(options))
             else:
                 option = generic_option_from_args(options)
-                option.print()
+                #option.print()
                 self.options.append(option)
                 # print(f"invalid settings {additional_args} {options}")
                 # raise Exception

@@ -27,7 +27,6 @@ class Discovery:
         _listener = subparsers.add_parser("listen")
         _printer = subparsers.add_parser("print")
 
-        # announcement_storage.print()
         options = parser.parse_args(extra_args)
         if options.option == "listen":
             self.handler.printing = True
@@ -61,14 +60,16 @@ class AnnouncementHandler:
         self.printing = False
 
     def received_announce(self, destination_hash, announced_identity, app_data):
-        if app_data:
+        if app_data != None:
             app_data = bytearray(app_data)
             ann = PastAnnouncement.from_appdata(destination_hash, time.time(), app_data)
             if ann:
                 if self.printing:
                     ann.print()
                 self.storage.add_to_list(ann)
-
+            else:
+                if self.printing:
+                    print("received invalid from {destination_hash}")
 
 class PastAnnouncement:
     # They are stored as a [(DestinationHash as bytes, Timestamp Last Heard as a double, settings)]

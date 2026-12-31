@@ -171,7 +171,7 @@ class MasterBufferClient:
 class SocksClientConnection:
     def __init__(
         self,
-        tcp: SocketWrapper|None,
+        tcp: SocketWrapper,
         client_link: ClientLink,
         buffer_id: int,
         connection_type=None,
@@ -192,28 +192,35 @@ class SocksClientConnection:
 
     def handshake(self, connection_type=None):
         if connection_type == None:
-            assert self.tcp
             connection_type = ConnectionType.read(self.tcp)
             generated_connection = None
         else:
             generated_connection = True
 
         print(f"[{self.buffer_id}] -> {connection_type}")
-        print(0)
         b = connection_type.write()
-        print(1)
         self.connection_type = connection_type
-        print(connection_type, connection_type.type, CMD_CONNECT)
-        print(2)
 
-        if connection_type.type == CMD_CONNECT:
-            self.tcp_exchange(b,connection_type, generated_connection)
-
-
-    def tcp_exchange(self,b, connection_type, generated_connection):
         self.buffer_wrapper.sendall(b)
+        if connection_type.type == CMD_CONNECT:
+            self.tcp_exchange(connection_type, generated_connection)
+        else:
+            self.reject(connection_type)
 
-        print("HI")
+    def reject(self, connection_type):
+        self.tcp.sendall(
+            bytes(
+                [
+                    SOCKS_VERSION,
+                    REP_FAILURE,
+                ]
+            )
+        )
+        self.tcp.cancel()
+        print(f"[{self.buffer_id}]:{connection_type} failed")
+
+    def tcp_exchange(self, connection_type, generated_connection):
+
         # the server then only replies with if the command is succesful given by the standard
         # however it doesn't reply with the destination port or whatever cause it's irrevalant for the most part
         # so we instead just fake it back to the client
@@ -221,48 +228,46 @@ class SocksClientConnection:
         server_response = struct.unpack("!B", self.buffer_wrapper.read_exact(1))[0]
         print("response")
         if server_response != REP_SUCCEEDED:
-            self.tcp.cancel()
-            print(f"[{self.buffer_id}]:{connection_type} failed")
-        else:
-            filter_id = struct.unpack("!B", self.buffer_wrapper.read_exact(1))[0]
-            print("success")
-            if generated_connection == None:
-                self.tcp.sendall(
-                    bytes(
-                        [
-                            SOCKS_VERSION,
-                            REP_SUCCEEDED,
-                            0x00,
-                            ATYP_IPV4,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                        ]
-                    )
+            self.reject(connection_type)
+        filter_id = struct.unpack("!B", self.buffer_wrapper.read_exact(1))[0]
+        print("success")
+        if generated_connection == None:
+            self.tcp.sendall(
+                bytes(
+                    [
+                        SOCKS_VERSION,
+                        REP_SUCCEEDED,
+                        0x00,
+                        ATYP_IPV4,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                    ]
                 )
-            # gives some bogus response equivalent to "yea we gonna sent all your traffic to 0.0.0.0:0,
-            # don't worry about it the operation was successful. trust me bro.
-
-            def destroy_buffer():
-                self.client_link.close_connection_remote(self.buffer_wrapper.id)
-
-            print(
-                f"[{self.buffer_id}]:{connection_type} connected on with filter:{filter_id}"
             )
+        # gives some bogus response equivalent to "yea we gonna sent all your traffic to 0.0.0.0:0,
+        # don't worry about it the operation was successful. trust me bro.
 
-            # print(self.client_link.server_settings)
-            # print(self.client_link.server_settings._filter_chokes)
-            local_filter_choke = self.client_link.server_settings._filter_chokes[
-                filter_id
-            ]
-            self.finished_handshake = True
-            print("change")
-            self.exchange_buffer = BufferTcpExchange(
-                self.buffer_wrapper, self.tcp, local_filter_choke, destroy_buffer
-            )
+        def destroy_buffer():
+            self.client_link.close_connection_remote(self.buffer_wrapper.id)
+
+        print(
+            f"[{self.buffer_id}]:{connection_type} connected on with filter:{filter_id}"
+        )
+
+        # print(self.client_link.server_settings)
+        # print(self.client_link.server_settings._filter_chokes)
+        local_filter_choke = self.client_link.server_settings._filter_chokes[
+            filter_id
+        ]
+        self.finished_handshake = True
+        print("change")
+        self.exchange_buffer = BufferTcpExchange(
+            self.buffer_wrapper, self.tcp, local_filter_choke, destroy_buffer
+        )
 
     def udp_exchange():
         pass
