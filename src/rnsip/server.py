@@ -236,9 +236,9 @@ class Connection:  ## an individual tcp or udp connection (not really udp but th
             self.remote_socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         else:
             if connection_type.type == ATYP_IPV6:
-                sock = sockslib.SocksSocket(ip_protocol=socket.AF_INET6)
+                sock = SocksSocket(ip_protocol=socket.AF_INET6)
             else:
-                sock = sockslib.SocksSocket()
+                sock = SocksSocket()
             address, port = proxy.split(":")
             sock.set_proxy((address, int(port)))
 
