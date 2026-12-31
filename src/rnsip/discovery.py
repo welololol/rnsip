@@ -25,7 +25,9 @@ class Discovery:
         subparsers = parser.add_subparsers(help="idk what", dest="option")
 
         _listener = subparsers.add_parser("listen")
-        _printer = subparsers.add_parser("print")
+        printer = subparsers.add_parser("print")
+
+        printer.add_argument("--reverse", action="store_true")
 
         options = parser.parse_args(extra_args)
         if options.option == "listen":
@@ -34,7 +36,7 @@ class Discovery:
             while True:
                 time.sleep(1000)  # so the whole thing doesn't exit
         elif options.option == "print":
-            self.announcement_storage.print()
+            self.announcement_storage.print(reverse=options.reverse)
         else:
             print("Invalid discovery option")
 
@@ -139,8 +141,15 @@ class AnnouncementStorage:
         self.announcements.append(past_announcement)
         self.save()
 
-    def print(self):
-        for past_announcement in self.announcements:
+    def print(self, limit=10000, reverse=False):
+        list = self.announcements
+        if reverse:
+            list = list[limit::-1] # how the hell does indexing work
+        else:
+            list = list[:limit:1]
+
+        
+        for past_announcement in list:
             past_announcement.print()
 
     def to_bytes(self):
