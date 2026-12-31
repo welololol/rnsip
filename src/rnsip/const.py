@@ -52,9 +52,10 @@ ANN_FLAG_REQUIRE_IDENTITY = 0b10000000
 
 # lower byte of the two bytes
 FILTER_FLAG_INVERSE          = 0b1000000
-FILTER_FLAG_CONNECT          = 0b0100000
-FILTER_FLAG_BIND             = 0b0010000 # might go unused be instead be used for something else
-FILTER_FLAG_UDP_ASSOCIATE    = 0b0001000
+FILTER_FLAG_UDP              = 0b0100000
+
+#FILTER_FLAG_BIND             = 0b0010000 # might go unused be instead be used for something else
+#FILTER_FLAG_UDP_ASSOCIATE    = 0b0001000
 
 FILTER_FLAG_STATE_SPEEDS     = 0b0000100 # if to include both upspeed and downspeed
 

@@ -12,7 +12,7 @@ from .server import Connection
 from .connection import ConnectionType
 from .read_parser import SocketWrapper, BufferWrapper
 from .server_settings import ServerSettings
-from .forward import TCPPortForward
+from .forward import PortForward
 from .socks import SocksProxyLocal
 from .server_settings import Filter
 from .utility import *
@@ -66,7 +66,7 @@ class ClientLink:
 
         for option in client.settings.options:
             if isinstance(option, ForwardOptionClient):
-                self.client_options.append(TCPPortForward(option, self))
+                self.client_options.append(PortForward(option, self))
             elif isinstance(option, SocksOptionClient):
                 self.client_options.append(SocksProxyLocal(option, self))
             else:
@@ -169,28 +169,63 @@ class MasterBufferClient:
 
 
 class SocksClientConnection:
+    def __init__(
+        self,
+        tcp: SocketWrapper|None,
+        client_link: ClientLink,
+        buffer_id: int,
+        connection_type=None,
+    ):
+        self.buffer_id = buffer_id
+        self.buffer_wrapper = BufferWrapper(client_link.channel, buffer_id)
+        self.tcp = tcp
+        self.client_link = client_link
+        self.finished_handshake = False
+
+        # self.tcp.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        threading.Thread(
+            target=self.handshake,
+            args=(),
+            kwargs={"connection_type": connection_type},
+            daemon=True,
+        ).start()
+
     def handshake(self, connection_type=None):
         if connection_type == None:
+            assert self.tcp
             connection_type = ConnectionType.read(self.tcp)
             generated_connection = None
         else:
             generated_connection = True
 
         print(f"[{self.buffer_id}] -> {connection_type}")
+        print(0)
         b = connection_type.write()
+        print(1)
         self.connection_type = connection_type
+        print(connection_type, connection_type.type, CMD_CONNECT)
+        print(2)
+
+        if connection_type.type == CMD_CONNECT:
+            self.tcp_exchange(b,connection_type, generated_connection)
+
+
+    def tcp_exchange(self,b, connection_type, generated_connection):
         self.buffer_wrapper.sendall(b)
 
+        print("HI")
         # the server then only replies with if the command is succesful given by the standard
         # however it doesn't reply with the destination port or whatever cause it's irrevalant for the most part
         # so we instead just fake it back to the client
 
         server_response = struct.unpack("!B", self.buffer_wrapper.read_exact(1))[0]
+        print("response")
         if server_response != REP_SUCCEEDED:
             self.tcp.cancel()
             print(f"[{self.buffer_id}]:{connection_type} failed")
         else:
             filter_id = struct.unpack("!B", self.buffer_wrapper.read_exact(1))[0]
+            print("success")
             if generated_connection == None:
                 self.tcp.sendall(
                     bytes(
@@ -224,9 +259,13 @@ class SocksClientConnection:
                 filter_id
             ]
             self.finished_handshake = True
+            print("change")
             self.exchange_buffer = BufferTcpExchange(
                 self.buffer_wrapper, self.tcp, local_filter_choke, destroy_buffer
             )
+
+    def udp_exchange():
+        pass
 
     def teardown(self, internal=True):
         # if internal then propagate upwards to clientlink so that the other side knows, if not just delete
@@ -240,24 +279,3 @@ class SocksClientConnection:
             self.tcp.cancel()
         if internal == True:
             self.client_link.close_connection_remote(self.buffer_wrapper.id)
-
-    def __init__(
-        self,
-        tcp: SocketWrapper,
-        client_link: ClientLink,
-        buffer_id: int,
-        connection_type=None,
-    ):
-        self.buffer_id = buffer_id
-        self.buffer_wrapper = BufferWrapper(client_link.channel, buffer_id)
-        self.tcp = tcp
-        self.client_link = client_link
-        self.finished_handshake = False
-
-        # self.tcp.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-        threading.Thread(
-            target=self.handshake,
-            args=(),
-            kwargs={"connection_type": connection_type},
-            daemon=True,
-        ).start()

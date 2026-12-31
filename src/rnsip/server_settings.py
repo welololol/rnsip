@@ -17,18 +17,14 @@ class Filter:
         host_filter,
         connection_speed,
         inverse,
-        connect,
-        udp_associate,
-        bind,
+        udp,
         port_filter,
         socks_proxy,
     ):
         self.host_filter = host_filter
         self.connection_speed = connection_speed
         self.inverse = inverse
-        self.connect = connect
-        self.udp_associate = udp_associate
-        self.bind = bind
+        self.udp = udp
         self.port_filter = port_filter
         self._socks_proxy = socks_proxy
 
@@ -48,26 +44,22 @@ class Filter:
                 port_filter = PortFilter(FILTER_FLAG_PORT_ALL, None)
 
         inverse = False
-        connect = True
-        bind = False
-        udp_associate = False
+        udp = False
         return cls(
             host_filter,
             connection_speed,
             inverse,
-            connect,
-            bind,
-            udp_associate,
+            udp,
             port_filter,
             args.proxy,
         )
 
     def print(self, number="?"):
         flags = []
-        if self.connect:
-            flags.append("TCP Connect")
-        if self.udp_associate:
+        if self.udp:
             flags.append("UDP Associate")
+        else:
+            flags.append("TCP Connect")
         print(f"    Filter [{number}]:")
         print(f"        Host: {str(self.host_filter)}{str(self.port_filter)}")
         print(f"        Speeds: {str(self.connection_speed)}")
@@ -79,8 +71,8 @@ class Filter:
         flag_byte = 0b0000000
         if self.inverse:
             flag_byte |= FILTER_FLAG_INVERSE
-        if self.connect:
-            flag_byte |= FILTER_FLAG_CONNECT
+        if self.udp:
+            flag_byte |= FILTER_FLAG_UDP
         if self.connection_speed != None:
             flag_byte |= FILTER_FLAG_STATE_SPEEDS
 
@@ -106,9 +98,7 @@ class Filter:
         flag_byte = byte_wrapper.read_exact(1)[0]
         port_filter = PortFilter.read(byte_wrapper, FILTER_PORT_BITS & flag_byte)
         inverse = FILTER_FLAG_INVERSE & flag_byte > 0
-        connect = FILTER_FLAG_CONNECT & flag_byte > 0
-        bind = FILTER_FLAG_BIND & flag_byte > 0
-        udp_associate = FILTER_FLAG_UDP_ASSOCIATE & flag_byte > 0
+        udp = FILTER_FLAG_UDP & flag_byte > 0
 
         if FILTER_FLAG_STATE_SPEEDS & flag_byte > 0:
             connection_speed = ConnectionSpeeds.read(byte_wrapper)
@@ -117,20 +107,15 @@ class Filter:
             host_filter,
             connection_speed,
             inverse,
-            connect,
-            bind,
-            udp_associate,
+            udp,
             port_filter,
             None,
         )
 
     def is_hit(self, ipv4, ipv6, hostname, port, method):
-        if (
-            (method == CMD_CONNECT) & self.connect
-            | (method == CMD_BIND) & self.bind
-            | (method == CMD_UDP_ASSOCIATE)
-            | self.udp_associate
-        ):
+        print(self.udp, method, CMD_UDP_ASSOCIATE, CMD_CONNECT)
+        if (self.udp and method == CMD_UDP_ASSOCIATE) or ((not self.udp) and method == CMD_CONNECT):
+            print("in")
             port_accepted = self.port_filter.filter(port)
             host_accepted = self.host_filter.filter(ipv4, ipv6, hostname)
             return port_accepted and host_accepted

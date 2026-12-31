@@ -13,6 +13,7 @@ class SocksProxyLocal:
         self.client_link = client_link
         self.option_settings = option_settings
         self.socks_host = option_settings.socks_host
+        self.torndown = False
         threading.Thread(target=self.listener, args=(), daemon=False).start()
 
     def listener(self):
@@ -22,7 +23,7 @@ class SocksProxyLocal:
             print(f"listening on {str(self.socks_host.host)}:{self.socks_host.port}")
             self.listening_sock.bind((str(self.socks_host.host), self.socks_host.port))
             self.listening_sock.listen()
-            while True:
+            while not self.torndown:
                 client_soc, _client_address = self.listening_sock.accept()
                 # Send each "client_soc" connection as a parameter to a thread.
                 threading.Thread(
@@ -30,6 +31,7 @@ class SocksProxyLocal:
                 ).start()
 
     def teardown(self):
+        self.torndown = True
         self.listening_sock.shutdown(socket.SHUT_RDWR)
         self.listening_sock.close()
 

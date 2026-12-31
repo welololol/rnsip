@@ -1,3 +1,4 @@
+from RNS.Interfaces.UDPInterface import UDPInterface
 import argparse
 import time
 
@@ -24,11 +25,17 @@ class ForwardOptionClient:
     type = ANN_FORWARDED
 
     def __init__(self, args):
+        if args.udp:
+            connection_type = CMD_UDP_ASSOCIATE
+        else:
+            connection_type = CMD_CONNECT
+
+
         self.local_connection = ConnectionType.from_str_and_type(
-            args.local_host, CMD_CONNECT
+            args.local_host, connection_type
         )
         self.remote_connection = ConnectionType.from_str_and_type(
-            args.remote_host, CMD_CONNECT
+            args.remote_host, connection_type
         )
 
     def print(self):

@@ -206,7 +206,7 @@ class Connection:  ## an individual tcp or udp connection (not really udp but th
             print(
                 f"[{self.server_link.link_id}] [{self.buffer.id}] from request connection has been formed to {connection_type}"
             )
-            new_address, choke, choke_id = filtering.filter_ip_based_on_settings(
+            new_address, choke, choke_id = filter_ip_based_on_settings(
                 connection_type, self.server_link.server.settings
             )
             if new_address != None:

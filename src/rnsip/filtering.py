@@ -19,7 +19,7 @@ def filter_ip_based_on_settings(connection_type, settings):
         ip_addr_v6 = ipaddress.IPv6Address(host_string).compressed
     elif host_type == ATYP_DOMAINNAME:
         hostname = host_string
-        if settings.dns_lookup:  ## this would be if you want DNS
+        if settings._dns_lookup:  ## this would be if you want DNS
             ip_addr_v4, ip_addr_v6 = convert_to_ip_string(
                 hostname, connection_type.port
             )
@@ -27,17 +27,21 @@ def filter_ip_based_on_settings(connection_type, settings):
         # we don't accept ranges or anything
         return None, None, None
 
+    print(ip_addr_v4, ip_addr_v6, hostname)
     last_hit_filter = None
     last_hit_filter_number = None
-    filters = settings.options
+    filters = settings.filters
 
+    print("filters", filters)
     for i, filter in enumerate(filters):
+        print(i,filter)
         if filter.is_hit(
             ip_addr_v4, ip_addr_v6, hostname, connection_type.port, connection_type.type
         ):
             last_hit_filter = filter
             last_hit_filter_number = i
 
+    print(last_hit_filter)
     if last_hit_filter == None:
         return None, None, None
 

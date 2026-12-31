@@ -6,18 +6,32 @@ from .const import *
 from .utility import *
 
 
-class TCPPortForward:
+class PortForward:
     def __init__(
         self,
         settings,
         client_link,
     ):
         self.client = client_link
-        self.remote_connection = settings.remote_connection
         self.local_connection = settings.local_connection
-        threading.Thread(target=self.listener, args=(), daemon=False).start()
+        self.remote_connection = settings.remote_connection
+        udp = self.local_connection == CMD_UDP_ASSOCIATE
+        print(udp)
+        if udp:
+            threading.Thread(target=self.udp_listener, args=(), daemon=False).start()
+        else:
+            threading.Thread(target=self.tcp_listener, args=(), daemon=False).start()
 
-    def listener(self):
+    def udp_listener(self):
+        socket_wrapper = SocketWrapper(tcp_connection)
+        print(
+            f"attempting to make connection to {self.remote_connection} from {self.local_connection}"
+        )
+        self.client.new_connection(
+            socket_wrapper, connection_type=self.remote_connection
+        )
+
+    def tcp_listener(self):
         with socket.socket() as self.listening_sock:
             ## allows for quick rebinding
             self.listening_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
